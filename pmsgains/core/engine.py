@@ -20,7 +20,8 @@ def bonus_as_buy(t: Txn) -> Txn:
 
 def run_quarters(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                  rates: Mapping[tuple[str, dt.date], float],
-                 keep_duplicates: bool = False, long_months: int = 12, splits: list[Split] | None = None) -> EngineResult:
+                 keep_duplicates: bool = False, long_months: int = 12, splits: list[Split] | None = None,
+                 reversal_basis: str = "quarter") -> EngineResult:
     txns = [bonus_as_buy(t) for t in txns]
     kept, dropped = dedup(txns)
     note = "exact duplicate row " + ("KEPT" if keep_duplicates else "excluded")
@@ -56,7 +57,7 @@ def run_quarters(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec
         if f.holds:
             held.setdefault(f.security, set()).add(f.kind)
     result = run_fifo(clean, opening, quarters, rates, pre_held=set(held), long_months=long_months,
-                      splits=splits)
+                      splits=splits, reversal_basis=reversal_basis)
     result.held.update(held)
     result.flags = flags + result.flags
     return result

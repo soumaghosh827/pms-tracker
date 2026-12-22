@@ -31,7 +31,11 @@ def _split(lots: list[Lot], ratio: float) -> None:
 
 def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
              rates: Mapping[tuple[str, dt.date], float],
-             pre_held: frozenset[str] | set[str] = frozenset(), long_months: int = 12, splits: list[Split] | None = None) -> EngineResult:
+             pre_held: frozenset[str] | set[str] = frozenset(), long_months: int = 12, splits: list[Split] | None = None,
+             reversal_basis: str = "quarter") -> EngineResult:
+    """reversal_basis: "quarter" reverses at the previous quarter-end rate, "year" at the 31 Mar rate."""
+    if reversal_basis not in ("quarter", "year"):
+        raise ValueError(f"unknown reversal basis: {reversal_basis}")
     result = EngineResult(held={s: {"held before matching"} for s in pre_held})
     lots_by: defaultdict[str, list[Lot]] = defaultdict(list)
     txns_by: defaultdict[str, list[Txn]] = defaultdict(list)
@@ -59,6 +63,16 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
             if book:
                 needed.add((sec, q.prev_rate_date))
             previous = _notional(book, r0)
+            # What a sale reverses: lots held on base_date, valued at base_rate.
+            base_date, base_rate = q.start, r0
+            if reversal_basis == "year":
+                base_date = dt.date(q.end.year - (q.end.month < 4), 3, 31)
+                base_rate = rates.get((sec, base_date))
+                for s in splits or []:  # splits since 31 Mar, before this quarter
+                    if s.security == sec and base_date < s.date <= q.start and base_rate is not None:
+                        base_rate /= s.ratio
+                if any(l.purchase_date <= base_date for l in book):
+                    needed.add((sec, base_date))
             due = sorted((s for s in splits or [] if s.security == sec and q.start < s.date <= q.end),
                          key=lambda s: s.date)
             ltcg = stcg = 0.0
@@ -71,7 +85,7 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                 while due and due[0].date <= t.date:
                     ratio = due.pop(0).ratio
                     _split(book, ratio)
-                    r0 = None if r0 is None else r0 / ratio
+                    base_rate = None if base_rate is None else base_rate / ratio
                 if t.side == BUY:
                     book.append(Lot(sec, t.date, t.quantity, cost_net(t) / t.quantity))
                     continue
@@ -90,11 +104,11 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                     else:
                         stcg += gain
                     line_reversal = None
-                    if l.purchase_date <= q.start:
-                        if r0 is None:
+                    if l.purchase_date <= base_date:
+                        if base_rate is None:
                             reversal = None
                         else:
-                            line_reversal = take * (r0 - l.unit_cost)
+                            line_reversal = take * (base_rate - l.unit_cost)
                             if reversal is not None:
                                 reversal += line_reversal
                     lines.append(RealisedLine(sec, q.label, l.purchase_date, t.date, take, l.unit_cost, price,
