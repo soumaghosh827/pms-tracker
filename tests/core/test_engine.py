@@ -15,7 +15,7 @@ def test_duplicates_are_excluded_but_flagged():
 
 
 def test_corporate_action_holds_only_that_security():
-    ca = Txn("A", D(2025, 5, 1), OTHER, 5, 0.0, 0.0, 0.0, None, "Bonus", 9)
+    ca = Txn("A", D(2025, 5, 1), OTHER, 5, 0.0, 0.0, 0.0, None, "Merger", 9)
     txns = [ca, buy("B", D(2025, 5, 2), 1, 10.0), sell("B", D(2025, 5, 3), 1, 12.0, row=3)]
     res = run_quarters(txns, [lot("A", D(2025, 1, 1), 5, 10.0)], Q, {})
     assert set(res.held) == {"A"} and [q.security for q in res.quarters] == ["B"]

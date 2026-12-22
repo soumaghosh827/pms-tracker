@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import replace
 
-from .models import BUY, EngineResult, Flag, Lot, QuarterRow, QuarterSpec, RealisedLine, Txn
+from .models import BUY, EngineResult, Flag, Lot, QuarterRow, QuarterSpec, RealisedLine, Split, Txn
 from .rules import cost_net, is_long, proceeds_net
 
 EPS = 1e-9
@@ -21,9 +21,17 @@ def _notional(lots: list[Lot], rate: float | None) -> float | None:
     return sum(l.remaining * (rate - l.unit_cost) for l in lots)
 
 
+def _split(lots: list[Lot], ratio: float) -> None:
+    """More shares, lower cost per share, same total cost and purchase date."""
+    for l in lots:
+        l.quantity *= ratio
+        l.remaining *= ratio
+        l.unit_cost /= ratio
+
+
 def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
              rates: Mapping[tuple[str, dt.date], float],
-             pre_held: frozenset[str] | set[str] = frozenset(), long_months: int = 12) -> EngineResult:
+             pre_held: frozenset[str] | set[str] = frozenset(), long_months: int = 12, splits: list[Split] | None = None) -> EngineResult:
     result = EngineResult(held={s: {"held before matching"} for s in pre_held})
     lots_by: defaultdict[str, list[Lot]] = defaultdict(list)
     txns_by: defaultdict[str, list[Txn]] = defaultdict(list)
@@ -51,12 +59,19 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
             if book:
                 needed.add((sec, q.prev_rate_date))
             previous = _notional(book, r0)
+            due = sorted((s for s in splits or [] if s.security == sec and q.start < s.date <= q.end),
+                         key=lambda s: s.date)
             ltcg = stcg = 0.0
             reversal: float | None = 0.0
 
             for t in events:
                 if not q.start < t.date <= q.end:
                     continue
+                # A split applies before that day's trades. The earlier rate is restated to match.
+                while due and due[0].date <= t.date:
+                    ratio = due.pop(0).ratio
+                    _split(book, ratio)
+                    r0 = None if r0 is None else r0 / ratio
                 if t.side == BUY:
                     book.append(Lot(sec, t.date, t.quantity, cost_net(t) / t.quantity))
                     continue
@@ -93,6 +108,8 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
             if short:
                 break
 
+            for s in due:  # splits after the last trade of the quarter
+                _split(book, s.ratio)
             book = [l for l in book if l.remaining > EPS]
             if book:
                 needed.add((sec, q.rate_date))
@@ -111,3 +128,4 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
         result.rates_needed |= needed
         result.closing += [replace(l, quantity=l.remaining) for l in book if l.remaining > EPS]
     return result
+

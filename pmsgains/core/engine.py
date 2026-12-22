@@ -3,16 +3,25 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Mapping
+from dataclasses import replace
 
 from .checks import check_lot, check_settlement, check_txn, same_day_pairs
 from .fifo import run_fifo
-from .models import EngineResult, Flag, Lot, QuarterSpec, Txn
+from .models import BUY, OTHER, EngineResult, Flag, Lot, QuarterSpec, Split, Txn
 from .rules import dedup
+
+
+def bonus_as_buy(t: Txn) -> Txn:
+    """Bonus shares: a new lot at zero cost, dated on the bonus date."""
+    if t.side == OTHER and t.description.strip().lower() == "bonus":
+        return replace(t, side=BUY, price=0.0, settlement_amount=0.0, stt=0.0)
+    return t
 
 
 def run_quarters(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                  rates: Mapping[tuple[str, dt.date], float],
-                 keep_duplicates: bool = False, long_months: int = 12) -> EngineResult:
+                 keep_duplicates: bool = False, long_months: int = 12, splits: list[Split] | None = None) -> EngineResult:
+    txns = [bonus_as_buy(t) for t in txns]
     kept, dropped = dedup(txns)
     note = "exact duplicate row " + ("KEPT" if keep_duplicates else "excluded")
     flags = [Flag(note, t.security, t.date, f"statement row {t.source_row}") for t in dropped]
@@ -46,7 +55,9 @@ def run_quarters(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec
     for f in flags:
         if f.holds:
             held.setdefault(f.security, set()).add(f.kind)
-    result = run_fifo(clean, opening, quarters, rates, pre_held=set(held), long_months=long_months)
+    result = run_fifo(clean, opening, quarters, rates, pre_held=set(held), long_months=long_months,
+                      splits=splits)
     result.held.update(held)
     result.flags = flags + result.flags
     return result
+

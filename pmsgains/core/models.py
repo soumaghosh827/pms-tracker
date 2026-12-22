@@ -43,6 +43,13 @@ class Flag:
 
 
 @dataclass(frozen=True)
+class Split:
+    security: str
+    date: dt.date
+    ratio: float  # new shares per old share: 1:5 is 5
+
+
+@dataclass(frozen=True)
 class QuarterSpec:
     label: str
     start: dt.date
