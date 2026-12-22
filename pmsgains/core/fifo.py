@@ -1,0 +1,113 @@
+"""FIFO matching, realised and notional gain, reversal (G1-G4, H1, O2, K1, N1-N4, K8)."""
+from __future__ import annotations
+
+import datetime as dt
+from collections import defaultdict
+from collections.abc import Mapping
+from dataclasses import replace
+
+from .models import BUY, EngineResult, Flag, Lot, QuarterRow, QuarterSpec, RealisedLine, Txn
+from .rules import cost_net, is_long, proceeds_net
+
+EPS = 1e-9
+OVERSELL = "oversell: sale larger than quantity held"
+
+
+def _notional(lots: list[Lot], rate: float | None) -> float | None:
+    if not lots:
+        return 0.0
+    if rate is None:
+        return None
+    return sum(l.remaining * (rate - l.unit_cost) for l in lots)
+
+
+def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
+             rates: Mapping[tuple[str, dt.date], float],
+             pre_held: frozenset[str] | set[str] = frozenset(), long_months: int = 12) -> EngineResult:
+    result = EngineResult(held={s: {"held before matching"} for s in pre_held})
+    lots_by: defaultdict[str, list[Lot]] = defaultdict(list)
+    txns_by: defaultdict[str, list[Txn]] = defaultdict(list)
+    for l in opening:
+        lots_by[l.security].append(l)
+    for t in txns:
+        txns_by[t.security].append(t)
+
+    for sec in sorted(set(lots_by) | set(txns_by) | set(pre_held)):
+        original = lots_by.get(sec, [])
+        if sec in pre_held:
+            result.closing += [replace(l) for l in original]
+            continue
+        # Copies, kept in date order. The sort is stable, so ties keep arrival order.
+        book = sorted((replace(l) for l in original), key=lambda l: l.purchase_date)
+        events = sorted(txns_by.get(sec, []), key=lambda t: (t.date, t.side != BUY, t.source_row))
+        lines: list[RealisedLine] = []
+        rows: list[QuarterRow] = []
+        needed: set[tuple[str, dt.date]] = set()
+        short: Flag | None = None
+
+        for q in quarters:
+            r0 = rates.get((sec, q.prev_rate_date))
+            r1 = rates.get((sec, q.rate_date))
+            if book:
+                needed.add((sec, q.prev_rate_date))
+            previous = _notional(book, r0)
+            ltcg = stcg = 0.0
+            reversal: float | None = 0.0
+
+            for t in events:
+                if not q.start < t.date <= q.end:
+                    continue
+                if t.side == BUY:
+                    book.append(Lot(sec, t.date, t.quantity, cost_net(t) / t.quantity))
+                    continue
+                price, need = proceeds_net(t) / t.quantity, t.quantity
+                # Buys arrive in date order and opening lots are older, so the book stays FIFO.
+                for l in book:
+                    if need <= EPS:
+                        break
+                    take = min(need, l.remaining)
+                    if take <= EPS:
+                        continue
+                    gain = take * (price - l.unit_cost)
+                    long_term = is_long(l.purchase_date, t.date, long_months)
+                    if long_term:
+                        ltcg += gain
+                    else:
+                        stcg += gain
+                    line_reversal = None
+                    if l.purchase_date <= q.start:
+                        if r0 is None:
+                            reversal = None
+                        else:
+                            line_reversal = take * (r0 - l.unit_cost)
+                            if reversal is not None:
+                                reversal += line_reversal
+                    lines.append(RealisedLine(sec, q.label, l.purchase_date, t.date, take, l.unit_cost, price,
+                                              gain, "LTCG" if long_term else "STCG", line_reversal))
+                    l.remaining -= take
+                    need -= take
+                if need > EPS:
+                    short = Flag(OVERSELL, sec, t.date, f"short by {need:g}", holds=True)
+                    break
+                book = [l for l in book if l.remaining > EPS]
+            if short:
+                break
+
+            book = [l for l in book if l.remaining > EPS]
+            if book:
+                needed.add((sec, q.rate_date))
+            closing = _notional(book, r1)
+            movement = None if closing is None or previous is None else closing - previous
+            rows.append(QuarterRow(sec, q.label, ltcg, stcg, sum(l.remaining for l in book),
+                                   closing, movement, reversal))
+
+        if short:
+            result.flags.append(short)
+            result.held[sec] = {"oversell"}
+            result.closing += [replace(l) for l in original]
+            continue
+        result.realised += lines
+        result.quarters += rows
+        result.rates_needed |= needed
+        result.closing += [replace(l, quantity=l.remaining) for l in book if l.remaining > EPS]
+    return result

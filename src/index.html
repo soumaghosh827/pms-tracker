@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self'; img-src 'self' data:; script-src 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PMS Extractor</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar" aria-label="Documents"></aside>
+    <main id="main"></main>
+  </div>
+
+  <div id="dropOverlay" aria-hidden="true"><span>Drop PDFs to extract transactions</span></div>
+  <div id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

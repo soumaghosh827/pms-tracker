@@ -1,0 +1,17 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+
+PMS/
+out/
+parity_*/
+*_LOCAL_ONLY.csv
+security_id_map.csv
+
+*.xlsx
+*.csv
+*.pdf
+fifo_out/
+run_*/
+codebase.md

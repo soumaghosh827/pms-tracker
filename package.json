@@ -1,0 +1,16 @@
+{
+  "name": "pms-extractor",
+  "productName": "PMS Extractor",
+  "version": "0.1.0",
+  "description": "Drop in PMS statement PDFs, review the extracted transactions, download Excel.",
+  "main": "main.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "electron .",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^37.0.0"
+  }
+}
