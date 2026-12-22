@@ -30,11 +30,33 @@ def register(path):
     return qty
 
 
-def trace(gap, main_rows, tx, out, q2):
+def aliases(out):
+    """other name -> base name, from out_folder/aliases.csv (private: it holds names)."""
+    path = os.path.join(out, "aliases.csv")
+    if not os.path.exists(path):
+        return {}
+    return {v2.norm(r["alias"]): v2.norm(r["base"]) for r in read(path)}
+
+
+def load_book(workbook):
+    """Workbook trades and Main Sheet rows, with IDs numbered as in earlier reports."""
+    dq = defaultdict(Counter)
+    wb = openpyxl.load_workbook(workbook, data_only=True)
+    tx = v2.load_tx(wb, defaultdict(Counter))
+    for e in tx:  # the old engine numbers statement names first, then Main Sheet names
+        v2.sid(e["sec"])
+    sheets = v2.load_main(wb, dq)
+    for rows in sheets.values():
+        for r in rows:
+            v2.sid(r["sec"])
+    return tx, sheets, dq
+
+
+def trace(gap, main_rows, tx, out, q2, opening_path):
     """Where each quantity gap starts: 1 April, 30 June or inside the quarter."""
     parent = os.path.dirname(os.path.abspath(out))
     april = register(os.path.join(parent, "parity_25_26", "closing_register.csv"))
-    june = register(os.path.join(out, "opening_30jun26.csv"))
+    june = register(opening_path)
     sept = register(os.path.join(out, "closing_30sep26.csv"))
     print("Trace (quantities):")
     for sec in gap:
@@ -70,17 +92,14 @@ def trace(gap, main_rows, tx, out, q2):
                 print(f"  {v2.sid(x)} and {v2.sid(y)} cancel out; names {like:.0%} similar")
 
 
-def main(workbook, out):
+def main(workbook, out, opening_path=None):
+    opening_path = opening_path or os.path.join(out, "opening_30jun26.csv")
     q2 = fy_quarters(2026)[1]
-    dq = defaultdict(Counter)
-    wb = openpyxl.load_workbook(workbook, data_only=True)
-    tx = v2.load_tx(wb, defaultdict(Counter))
-    for e in tx:  # the old engine numbers statement names first, then Main Sheet names
-        v2.sid(e["sec"])
-    sheets = v2.load_main(wb, dq)
-    for rows in sheets.values():
-        for r in rows:
-            v2.sid(r["sec"])
+    tx, sheets, dq = load_book(workbook)
+    same = aliases(out)
+    for row in tx + [r for rows in sheets.values() for r in rows]:
+        row["sec"] = same.get(row["sec"], row["sec"])
+    print(f"Aliases applied: {len(same)}")
 
     book = defaultdict(lambda: [0.0, 0.0, 0.0])  # LTCG, STCG, quantity at 30 Sep
     undated = 0
@@ -101,14 +120,17 @@ def main(workbook, out):
             b[0] += r.get("ltcg") or 0.0
             b[1] += r.get("stcg") or 0.0
 
-    held = {v2.norm(r["security"]) for r in read(os.path.join(out, "q2_held.csv"))}
+    def base(name):
+        return same.get(v2.norm(name), v2.norm(name))
+
+    held = {base(r["security"]) for r in read(os.path.join(out, "q2_held.csv"))}
     app = defaultdict(lambda: [0.0, 0.0, 0.0])
     for r in read(os.path.join(out, "q2_summary.csv")):
-        a = app[v2.norm(r["security"])]
+        a = app[base(r["security"])]
         a[0] += float(r["ltcg"])
         a[1] += float(r["stcg"])
     for r in read(os.path.join(out, "closing_30sep26.csv")):
-        app[v2.norm(r["security"])][2] += float(r["quantity"] or 0)
+        app[base(r["security"])][2] += float(r["quantity"] or 0)
 
     keys = sorted((set(book) | set(app)) - held, key=v2.sid)
     totals = [[0.0] * 3, [0.0] * 3]
@@ -132,7 +154,7 @@ def main(workbook, out):
     print("Differences (app minus workbook):" if lines else "No differences.")
     print("\n".join(lines))
     if qty_gap:
-        trace(qty_gap, sheets.get("26-27", []), tx, out, q2)
+        trace(qty_gap, sheets.get("26-27", []), tx, out, q2, opening_path)
     if undated:
         print(f"Workbook sale rows with no date (not counted): {undated}")
     for k, n in dq["26-27"].items():
@@ -150,6 +172,6 @@ def main(workbook, out):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("usage: compare_q2_gains.py workbook.xlsx out_folder")
+    if len(sys.argv) not in (3, 4):
+        sys.exit("usage: compare_q2_gains.py workbook.xlsx out_folder [opening.csv]")
     main(*sys.argv[1:])
