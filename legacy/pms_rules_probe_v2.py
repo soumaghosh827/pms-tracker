@@ -19,6 +19,7 @@ import csv
 import datetime as dt
 import os
 import re
+import sys
 from collections import Counter, defaultdict, deque
 
 import openpyxl
@@ -96,6 +97,10 @@ def pct(a, b):
 
 def norm(s):
     return re.sub(r"[^a-z0-9]", "", str(s).lower())
+
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # project root
+from pmsgains.ledger.names import split_note  # noqa: E402
 
 
 def to_date(v):
@@ -277,7 +282,7 @@ def load_main(wb, dq):
                 h = ws.cell(row=hr, column=CI(cols[k])).value
                 if not (isinstance(h, str) and exp in h.lower()):
                     dq[fy][f"HEADER MISMATCH col {cols[k]} ({k})"] += 1
-        rows, cur = [], None
+        rows, cur, name, note = [], None, "", ""
         for rno, row in enumerate(ws.iter_rows(min_row=hr + 1, values_only=True), start=hr + 1):
             g = lambda k: (row[ci[k]] if k in ci and ci[k] < len(row) else None)
             a = g("sec")
@@ -285,8 +290,9 @@ def load_main(wb, dq):
                 if re.match(r"\s*(grand\s*)?total", a.lower()):
                     dq[fy]["total/subtotal rows ignored"] += 1
                     continue
-                cur = norm(a)
-            r = dict(fy=fy, row=rno, sec=cur)
+                name, note = split_note(a)
+                cur = norm(name)
+            r = dict(fy=fy, row=rno, sec=cur, name=name, note=note)
             for k in cols:
                 if k == "sec":
                     continue
