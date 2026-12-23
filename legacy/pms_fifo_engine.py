@@ -94,14 +94,15 @@ def opening_lots(a, main_rows, canon):
             if r.get("status", "ok") != "ok":
                 flag("held in the previous run", s, hold=True)
             lots.append(dict(sec=s, date=v2.to_date(r["purchase_date"]), qty=v2.num(r["quantity"]),
-                             unit=v2.num(r["cost_per_unit"])))
+                             unit=v2.num(r["cost_per_unit"]), source=r.get("source") or ""))
     else:
         for r in main_rows:
             if not r.get("open_qty"):
                 continue
             s, cost = canon(r["sec"]), r.get("open_cost")
             lots.append(dict(sec=s, date=r.get("open_date"), qty=r["open_qty"],
-                             unit=cost / r["open_qty"] if cost else None))
+                             unit=cost / r["open_qty"] if cost else None,
+                             source=f"{v2.MAIN_SHEETS[a.fy]} row {r['row']}"))
     for l in lots:
         if not l["date"]:
             flag("opening lot has no purchase date", l["sec"], hold=True)
@@ -148,7 +149,8 @@ def run(events, lots, ends, rates):
             for e in (e for e in evs if prev < e["date"] <= end):
                 q = abs(e["qty"])
                 if e["side"] == "buy":
-                    book[s].append(dict(sec=s, date=e["date"], qty=q, rem=q, unit=v3.cost_net(e) / q, i=n))
+                    book[s].append(dict(sec=s, date=e["date"], qty=q, rem=q, unit=v3.cost_net(e) / q, i=n,
+                                        source=f"{v2.TX_SHEETS[e['fy']]} row {e['seq']}"))
                     n += 1
                     continue
                 price, need = v3.proc_net(e) / q, q
@@ -357,8 +359,8 @@ def main():
         status = "HELD - opening position only, not rolled forward" if s in HELD else "ok"
         for l in src or [dict(date="", qty="", unit="")]:
             register.append(dict(security=NAMES.get(s, s), purchase_date=l["date"] or "", quantity=l["qty"],
-                                 cost_per_unit=l["unit"], status=status))
-    write_csv(path("closing_register.csv"), ["security", "purchase_date", "quantity", "cost_per_unit", "status"], register)
+                                 cost_per_unit=l["unit"], status=status, source=l.get("source", "")))
+    write_csv(path("closing_register.csv"), ["security", "purchase_date", "quantity", "cost_per_unit", "status", "source"], register)
     write_csv(path("rates_needed.csv"), ["quarter_end", "security", "rate"],
               [dict(quarter_end=d, security=NAMES.get(s, s), rate=rates.get((s, d), "")) for d, s in sorted(needed)])
     comp = compare(main_rows, quarters, canon, ends, rates) if a.compare else []

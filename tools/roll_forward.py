@@ -28,7 +28,7 @@ def main(workbook, register, out_path):
             if r["status"] != "ok":
                 carried.add(sec)
             lots.append(Lot(sec, v2.to_date(r["purchase_date"]), v2.num(r["quantity"]),
-                            v2.num(r["cost_per_unit"])))
+                            v2.num(r["cost_per_unit"]), source=r.get("source") or ""))
 
     wb = openpyxl.load_workbook(workbook, data_only=True)
     dq = defaultdict(Counter)
@@ -39,7 +39,8 @@ def main(workbook, register, out_path):
             continue
         names.setdefault(e["sec"], e["secraw"])
         txns.append(Txn(e["sec"], e["date"], SIDES.get(v2.classify(e), OTHER), abs(e["qty"]), e["price"],
-                        e["sa"], e["stt"] or 0.0, None, e["desc"], e["seq"]))
+                        e["sa"], e["stt"] or 0.0, None, e["desc"], e["seq"],
+                        source=f"{v2.TX_SHEETS[e['fy']]} row {e['seq']}"))
 
     res = run_quarters([t for t in txns if t.security not in carried],
                        [l for l in lots if l.security not in carried], [q1], {})
@@ -50,10 +51,10 @@ def main(workbook, register, out_path):
     os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
     with open(out_path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["security", "purchase_date", "quantity", "cost_per_unit", "status"])
+        w.writerow(["security", "purchase_date", "quantity", "cost_per_unit", "status", "source"])
         for l in sorted(closing, key=lambda l: (names[l.security], str(l.purchase_date))):
             w.writerow([names[l.security], l.purchase_date, l.quantity, l.unit_cost,
-                        "HELD" if l.security in held else "ok"])
+                        "HELD" if l.security in held else "ok", l.source])
 
     print(f"Trades April-June: {len(txns)} | lots at 30 June: {len(closing)} | held securities: {len(held)}")
     for kind, n in Counter(f.kind for f in res.flags).most_common():
