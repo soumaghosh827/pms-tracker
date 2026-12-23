@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 
 import pandas as pd
 
@@ -37,7 +38,7 @@ def date(value) -> dt.date | None:
     return None
 
 
-def map_frame(df: pd.DataFrame) -> tuple[list[Txn], list[str]]:
+def map_frame(df: pd.DataFrame, file: str = "extract") -> tuple[list[Txn], list[str]]:
     """Return (transactions, problems). Heading rows are skipped."""
     txns, problems = [], []
     for row_no, row in enumerate(df.to_dict("records"), start=2):  # Excel row number
@@ -52,6 +53,8 @@ def map_frame(df: pd.DataFrame) -> tuple[list[Txn], list[str]]:
             problems.append(f"row {row_no}: date or security unreadable")
             continue
         stt = number(row["STT"])
+        page = number(row.get("page"))  # PDF page, written by the extractor
+        where = f"row {row_no}" if page is None else f"page {page:g}, row {row_no}"
         txns.append(Txn(
             security, day, side,
             None if qty is None else abs(qty),
@@ -61,12 +64,15 @@ def map_frame(df: pd.DataFrame) -> tuple[list[Txn], list[str]]:
             None,
             text(row["Transaction Description"]),
             row_no,
+            f"{file} {where}",
         ))
     return txns, problems
 
 
 def load(path: str) -> tuple[list[Txn], list[str]]:
-    return map_frame(pd.read_excel(path, sheet_name="Transactions"))
+    full = os.path.abspath(path)  # folder name tells the quarters apart
+    file = f"{os.path.basename(os.path.dirname(full))}/{os.path.basename(full)}"
+    return map_frame(pd.read_excel(path, sheet_name="Transactions"), file)
 
 
 if __name__ == "__main__":

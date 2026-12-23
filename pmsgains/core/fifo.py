@@ -21,12 +21,13 @@ def _notional(lots: list[Lot], rate: float | None) -> float | None:
     return sum(l.remaining * (rate - l.unit_cost) for l in lots)
 
 
-def _split(lots: list[Lot], ratio: float) -> None:
+def _split(lots: list[Lot], ratio: float, day: dt.date) -> None:
     """More shares, lower cost per share, same total cost and purchase date."""
     for l in lots:
         l.quantity *= ratio
         l.remaining *= ratio
         l.unit_cost /= ratio
+        l.source += f"; split x{ratio:g} on {day}"
 
 
 def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
@@ -83,11 +84,12 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                     continue
                 # A split applies before that day's trades. The earlier rate is restated to match.
                 while due and due[0].date <= t.date:
-                    ratio = due.pop(0).ratio
-                    _split(book, ratio)
+                    split = due.pop(0)
+                    ratio = split.ratio
+                    _split(book, ratio, split.date)
                     base_rate = None if base_rate is None else base_rate / ratio
                 if t.side == BUY:
-                    book.append(Lot(sec, t.date, t.quantity, cost_net(t) / t.quantity))
+                    book.append(Lot(sec, t.date, t.quantity, cost_net(t) / t.quantity, source=t.source))
                     continue
                 price, need = proceeds_net(t) / t.quantity, t.quantity
                 # Buys arrive in date order and opening lots are older, so the book stays FIFO.
@@ -112,7 +114,8 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                             if reversal is not None:
                                 reversal += line_reversal
                     lines.append(RealisedLine(sec, q.label, l.purchase_date, t.date, take, l.unit_cost, price,
-                                              gain, "LTCG" if long_term else "STCG", line_reversal))
+                                              gain, "LTCG" if long_term else "STCG", line_reversal,
+                                              l.source, t.source))
                     l.remaining -= take
                     need -= take
                 if need > EPS:
@@ -123,7 +126,7 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                 break
 
             for s in due:  # splits after the last trade of the quarter
-                _split(book, s.ratio)
+                _split(book, s.ratio, s.date)
             book = [l for l in book if l.remaining > EPS]
             if book:
                 needed.add((sec, q.rate_date))
@@ -142,4 +145,3 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
         result.rates_needed |= needed
         result.closing += [replace(l, quantity=l.remaining) for l in book if l.remaining > EPS]
     return result
-

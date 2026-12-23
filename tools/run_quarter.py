@@ -32,7 +32,8 @@ def load_actions(path, base):
         if kind == "split":
             splits.append(Split(sec, day, value))
         else:
-            bonus.append(Txn(sec, day, OTHER, value, 0.0, 0.0, 0.0, None, "Bonus", 100000 + i))
+            bonus.append(Txn(sec, day, OTHER, value, 0.0, 0.0, 0.0, None, "Bonus", 100000 + i,
+                             f"actions file row {i}"))
     return bonus, splits
 
 
@@ -40,7 +41,7 @@ def workbook_rows(path, q, base):
     """Corporate-action rows the statement does not carry (bonus shares)."""
     wb = openpyxl.load_workbook(path, data_only=True)
     return [Txn(base(e["secraw"]), e["date"], OTHER, abs(e["qty"]), e["price"], e["sa"], e["stt"] or 0.0,
-                None, e["desc"], e["seq"])
+                None, e["desc"], e["seq"], f"workbook statement sheet {e['fy']} row {e['seq']}")
             for e in v2.load_tx(wb, defaultdict(lambda: defaultdict(int)))
             if q.start < e["date"] <= q.end and v2.classify(e) == "other"]
 
@@ -108,11 +109,12 @@ def main(argv):
 
     q = fy_quarters(a.fy)[a.quarter - 1]
     lots, carried = [], set()
-    for r in read(a.opening):
+    for i, r in enumerate(read(a.opening), start=2):
         sec = base(r["security"])
         if r["status"] != "ok":
             carried.add(sec)
-        lots.append(Lot(sec, v2.to_date(r["purchase_date"]), v2.num(r["quantity"]), v2.num(r["cost_per_unit"])))
+        lots.append(Lot(sec, v2.to_date(r["purchase_date"]), v2.num(r["quantity"]), v2.num(r["cost_per_unit"]),
+                        source=r.get("source") or f"{os.path.basename(a.opening)} row {i}"))
 
     rates = {}
     for (sec, day), rate in load_rates(a.rates).items():
@@ -168,9 +170,15 @@ def main(argv):
           [[names[r.security], r.ltcg, r.stcg, r.closing_quantity, r.notional_closing, r.notional_movement,
             r.reversal] for r in rows])
     write(os.path.join(a.out, f"closing_{end}.csv"),
-          ["security", "purchase_date", "quantity", "cost_per_unit", "status"],
-          [[names[l.security], l.purchase_date, l.quantity, l.unit_cost, "HELD" if l.security in held else "ok"]
-           for l in closing])
+          ["security", "purchase_date", "quantity", "cost_per_unit", "status", "source"],
+          [[names[l.security], l.purchase_date, l.quantity, l.unit_cost, "HELD" if l.security in held else "ok",
+            l.source] for l in closing])
+    write(os.path.join(a.out, f"q{a.quarter}_trail.csv"),
+          ["security", "sale_date", "quantity", "sale_rate", "sale_source", "purchase_date", "cost_per_unit",
+           "buy_source", "gain", "term", "reversal"],
+          [[names[x.security], x.sale_date, x.quantity, x.proceeds_per_unit, x.sale_source, x.purchase_date,
+            x.cost_per_unit, x.buy_source, round(x.gain, 2), x.term,
+            None if x.reversal is None else round(x.reversal, 2)] for x in res.realised])
     write(os.path.join(a.out, f"q{a.quarter}_checks.csv"), ["security", "issue", "row"],
           [[names[t.security], "dated outside the quarter", t.source_row] for t in outside]
           + [[names[t.security], "amount far from quantity x price", t.source_row] for t in odd]
@@ -182,6 +190,7 @@ def main(argv):
     print(f"Quarter Q{a.quarter}: {q.start:%d %b %Y} to {q.end:%d %b %Y} | reversal basis: {a.basis}")
     print(f"Statement trades: {len(trades)} | bonus rows: {len(txns) - len(trades)} | new names: {len(new)}")
     print(f"Securities completed: {len(rows)} | lots at end: {len(closing)}")
+    print(f"Trail lines: {len(res.realised)}")
     print(f"LTCG: {sum(r.ltcg for r in rows):,.2f} | STCG: {sum(r.stcg for r in rows):,.2f}")
     start = total(None if r.notional_movement is None else r.notional_closing - r.notional_movement for r in rows)
     print(f"Notional at start: {money(start)}")
@@ -198,4 +207,3 @@ def main(argv):
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
-

@@ -18,6 +18,7 @@ class Txn:
     brokerage_per_unit: float | None = None
     description: str = ""
     source_row: int = 0
+    source: str = ""  # where the row came from, for audit
 
 
 @dataclass
@@ -27,6 +28,7 @@ class Lot:
     quantity: float | None
     unit_cost: float | None
     remaining: float | None = None
+    source: str = ""  # where the lot came from, plus later splits
 
     def __post_init__(self) -> None:
         if self.remaining is None:
@@ -70,6 +72,8 @@ class RealisedLine:
     gain: float
     term: str
     reversal: float | None
+    buy_source: str = ""
+    sale_source: str = ""
 
 
 @dataclass(frozen=True)
