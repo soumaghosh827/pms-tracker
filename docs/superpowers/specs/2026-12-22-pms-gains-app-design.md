@@ -28,7 +28,7 @@ One Windows desktop app, for one user, that replaces the hand-kept PMS gains wor
 | `pmsgains/core` | Built: FIFO, notional, reversal, bonus, split, checks, roll-up |
 | `pmsgains/ledger` | Unifi mapper, name cleaning, security register |
 | Traceability | Built: lot trail and lot sources (S013 rebuilt lots excepted) |
-| `backend/extractor.py` | Existing extractor, with a separate interface in `src/` |
+| `backend/extractor.py` | Used by the existing Electron extractor app |
 | Store, app shell, screens, Excel export | Not built |
 
 ## Build order
@@ -43,7 +43,7 @@ Fill a copy of the Holding Statement workbook used as a template. Preferred rout
 
 ## Open
 - Is Excel installed on the PC that runs the app?
-- The extractor interface appears to use Electron: how is it carried into pywebview?
+- The extractor is an Electron app: how does it move into pywebview?
 - Is `backend/extractor_2.py` obsolete?
 - Column names and transaction types for the other PMS.
 - Calculation questions: see the open items in rules.md.

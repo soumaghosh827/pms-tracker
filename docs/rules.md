@@ -62,13 +62,13 @@ The rules behind the calculations. It replaces Rule Book v1.2 and the online rul
 | One security master with aliases. No ISIN is available, so matching is by name and new spellings need confirmation. (I3) | Stated. Security register built: one permanent ID per security; only capitals, spacing, punctuation and Ltd/Limited are ignored. Run on Jul-Sep 2026 with all checks passed. |
 | Bracket notes at the end of a Main Sheet name are removed from the name and kept as a note. Surplus closing brackets are ignored. | In code. 8 notes on real data. |
 | A renamed company keeps the older ID and the newer ID is retired (S059 → S003). | Stated |
-| Read dates and numbers stored as text; a blank charge is missing, not zero; report the counts. (I4) | App gap: counts not reported. Blank STT is read as zero until the 24 Dec patch is applied. |
+| Read dates and numbers stored as text; a blank charge is missing, not zero; report the counts. (I4) | App gap: counts not reported. A blank STT holds the security. |
 | Check statement completeness by month and by quantity. (I7) | App gap |
 | Stop on any quantity difference between statements and the lot register before costing. (K4) | App gap: only an oversell stops a security. To be revisited when needed. |
 | Closing lots of one quarter are the next quarter’s opening lots, unchanged. (C3, K2) | Confirmed |
 | A sale larger than the quantity held stops that security. (K1) | Stated |
 | A security that cannot be run safely is left out, listed, and the total marked provisional. (K7) | Stated |
-| Hold triggers: corporate action; blank or unreadable quantity, settlement amount, price, description or STT; opening lot without date, cost or quantity; trade outside the financial year; oversell; held in an earlier run. A row with an unreadable date or name is not held: it fails the run’s checks. | In code (STT after the patch) |
+| Hold triggers: corporate action; blank or unreadable quantity, settlement amount, price, description or STT; opening lot without date, cost or quantity; trade outside the financial year; oversell; held in an earlier run. A row with an unreadable date or name is not held: it fails the run’s checks. | In code |
 | Compare realised, notional and reversal with the workbook for an agreed quarter. (K5) | Stated |
 | The same inputs always give the same output. (K6) | Stated |
 
@@ -129,6 +129,7 @@ Each setting should be held per PMS with an effective-from date. A new option th
 | 23 Dec 2026 | Reversal uses the 31 Mar rate, replacing the Rule Book’s previous quarter-end rule. |
 
 | 24 Dec 2026 | Moved to the repo as Markdown. Added traceability, name, hold-trigger and roll-forward rules; corrected code status; added open items from v1.2. |
+| 24 Dec 2026 | A blank STT now holds the security instead of counting as zero. |
 
 ## Code defaults
 
