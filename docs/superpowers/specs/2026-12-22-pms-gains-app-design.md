@@ -57,11 +57,13 @@ A layout the reader cannot handle falls back to typed or template entry.
 | --- | --- |
 | `pmsgains/core` | Built: FIFO, notional, reversal, bonus, split, checks, roll-up |
 | `pmsgains/ledger` | Unifi mapper, name cleaning, security register |
-| Quarter run and appraisal check | Built as separate command-line tools |
+| Quarter run and appraisal check | Built in `pmsgains/service`, used by the app and the command line |
 | Traceability | Built: lot trail and lot sources (S013 rebuilt lots excepted) |
-| `backend/extractor.py` | Used by the existing Electron extractor app |
+| `backend/extractor.py` | Called directly by the app; also used by the Electron extractor app |
 | Holding workbook reader | Unifi only, fixed columns. The design above is not built |
-| Store, app shell, screens, Excel export | Not built |
+| Store | Built: files, names, closing lots, typed splits and bonuses, per PMS |
+| App window | Proof of concept: setup, quarter run, name confirmation, split and bonus entry, review page. Interface to be rebuilt |
+| Excel export, combined view | Not built |
 
 ## Build order
 1. Calculation path for Unifi: import, check, run FIFO, show realised gains, notional gains and reversal in a plain screen. Includes the store and app shell it needs. The check includes the appraisal match. The command line stays as the backup.
@@ -74,7 +76,8 @@ A layout the reader cannot handle falls back to typed or template entry.
 Fill a copy of the Holding Statement workbook used as a template. Preferred route: drive the installed Excel so formulae and pivots refresh, then compare its results with the app's figures. Excel is installed on the PC that will run the app. A library-only route risks losing layout.
 
 ## Open
-- The extractor is an Electron app: how does it move into pywebview?
+- The app does not yet read bonus rows from the workbook: they are typed or added by CSV.
+- A wrongly confirmed name cannot be corrected in the app.
 - Is `backend/extractor_2.py` obsolete?
 - Column names and transaction types for the other PMS.
 - Test the reader on a second PMS workbook.

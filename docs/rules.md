@@ -53,6 +53,7 @@ The rules behind the calculations. It replaces Rule Book v1.2 and the online rul
 | Corporate actions are not processed automatically; the security is held until a ruling. (I2) | Stated. Bonus and split are the agreed exceptions below. 7 statement rows from v1.2 have no recorded ruling. |
 | Bonus shares: a new lot at zero cost, dated on the bonus date. | Stated; S070’s 1:1 bonus agrees with the workbook. CA to confirm. |
 | Split: quantity × ratio, unit cost ÷ ratio. Total cost and purchase date stay the same. | In use. CA to confirm. |
+| Splits and bonuses can be typed in the app, per PMS and quarter, and are marked as entered in app. The same entry typed and in a CSV stops the run. | In code |
 | Demerger and buyback | Open: no rule yet |
 
 ## Data checks and names
@@ -71,6 +72,7 @@ The rules behind the calculations. It replaces Rule Book v1.2 and the online rul
 | Hold triggers: corporate action; blank or unreadable quantity, settlement amount, price, description or STT; opening lot without date, cost or quantity; trade outside the financial year; oversell; held in an earlier run. A row with an unreadable date or name is not held: it fails the run’s checks. | In code |
 | Compare realised, notional and reversal with the workbook for an agreed quarter. (K5) | Stated |
 | A quarter run passes only when closing quantities match the appraisal. Without an appraisal it is marked not checked. | Stated. In the quarter runner. |
+| In the app, an unknown security name stops the run until it is confirmed on screen. Nothing is preselected. | Stated. In code |
 | The same inputs always give the same output. (K6) | Stated |
 
 ## Settings to make configurable
@@ -130,6 +132,7 @@ Each setting should be held per PMS with an effective-from date. A new option th
 | 24 Dec 2026 | A blank STT now holds the security instead of counting as zero. |
 | 24 Dec 2026 | The quarter runner skips the blank row left for a fully sold security. 31 Mar 2026 appraisal received; its rates match the workbook. |
 | 24 Dec 2026 | Added the appraisal match rule for a quarter run. |
+| 24 Dec 2026 | Added the app rules for name confirmation and typed splits and bonuses. |
 
 ## Code defaults
 
