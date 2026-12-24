@@ -39,10 +39,9 @@ One Windows desktop app, for one user, that replaces the hand-kept PMS gains wor
 5. Other PMS.
 
 ## Excel export
-Fill a copy of the Holding Statement workbook used as a template. Preferred route: drive the installed Excel so formulae and pivots refresh, then compare its results with the app's figures. This depends on Excel being installed; a library-only route risks losing layout.
+Fill a copy of the Holding Statement workbook used as a template. Preferred route: drive the installed Excel so formulae and pivots refresh, then compare its results with the app's figures. Excel is installed on the PC that will run the app. A library-only route risks losing layout.
 
 ## Open
-- Is Excel installed on the PC that runs the app?
 - The extractor is an Electron app: how does it move into pywebview?
 - Is `backend/extractor_2.py` obsolete?
 - Column names and transaction types for the other PMS.

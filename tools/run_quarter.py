@@ -110,6 +110,8 @@ def main(argv):
     q = fy_quarters(a.fy)[a.quarter - 1]
     lots, carried = [], set()
     for i, r in enumerate(read(a.opening), start=2):
+        if r["status"] == "ok" and not (r["purchase_date"] or r["quantity"] or r["cost_per_unit"]):
+            continue  # fully sold: no lot left
         sec = base(r["security"])
         if r["status"] != "ok":
             carried.add(sec)

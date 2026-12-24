@@ -110,8 +110,6 @@ Each setting should be held per PMS with an effective-from date. A new option th
 
 - Cost gaps against the 30 Jun and 30 Sep appraisals.
 
-- Get the 31 Mar 2026 appraisal, so reversal rates trace to a statement.
-
 - S013 and S059: why some gain cells are blank in the workbook.
 
 - FY25-26 Q1 has no realised gains in the workbook. Were they reported from elsewhere?
@@ -127,9 +125,9 @@ Each setting should be held per PMS with an effective-from date. A new option th
 | 23 Dec 2026 | First version |
 | 23 Dec 2026 | Checked against Rule Book v1.2. Brokerage is per unit (was listed as open); opening-cost, reconciliation and completeness rules added. |
 | 23 Dec 2026 | Reversal uses the 31 Mar rate, replacing the Rule Book’s previous quarter-end rule. |
-
 | 24 Dec 2026 | Moved to the repo as Markdown. Added traceability, name, hold-trigger and roll-forward rules; corrected code status; added open items from v1.2. |
 | 24 Dec 2026 | A blank STT now holds the security instead of counting as zero. |
+| 24 Dec 2026 | The quarter runner skips the blank row left for a fully sold security. 31 Mar 2026 appraisal received; its rates match the workbook. |
 
 ## Code defaults
 

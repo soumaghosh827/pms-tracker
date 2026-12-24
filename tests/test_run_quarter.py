@@ -13,9 +13,9 @@ BUY = ("05/10/2026", "Abc", "Buy", 5, 130, 650)
 SELL = ("10/11/2026", "Abc", "Sell", 8, 150, 1200)
 
 
-def run(tmp_path, capsys, trades, rates=("2026-03-31,120", "2026-09-30,140", "2026-12-31,160"), actions=None, extra=()):
+def run(tmp_path, capsys, trades, rates=("2026-03-31,120", "2026-09-30,140", "2026-12-31,160"), actions=None, extra=(), lots=""):
     (tmp_path / "open.csv").write_text(
-        "security,purchase_date,quantity,cost_per_unit,status\nAbc,2025-01-01,10,100,ok\n")
+        "security,purchase_date,quantity,cost_per_unit,status\nAbc,2025-01-01,10,100,ok\n" + lots)
     (tmp_path / "rates.csv").write_text("security,rate_date,rate\n" + "".join(f"Abc,{r}\n" for r in rates))
     cols = ["Tran Date", "Security", "Transaction Description", "Quantity", "Unit Price", "Settlement Amount"]
     pd.DataFrame(trades, columns=cols).assign(STT=0).to_excel(
@@ -59,3 +59,14 @@ def test_missing_rate_fails_the_run(tmp_path, capsys):
     assert code == 1
     assert "securities missing a rate: 1" in out
 
+
+def test_sold_out_row_is_skipped(tmp_path, capsys):
+    code, out = run(tmp_path, capsys, [BUY], lots="Gone,,,,ok\n")
+    assert code == 0, out
+    assert "securities held back: 0" in out
+
+
+def test_half_blank_row_is_still_held(tmp_path, capsys):
+    code, out = run(tmp_path, capsys, [BUY], lots="Bad,2025-01-01,,100,ok\n")
+    assert code == 1
+    assert "securities held back: 1" in out
