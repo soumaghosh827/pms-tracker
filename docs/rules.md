@@ -108,7 +108,7 @@ Each setting should be held per PMS with an effective-from date. A new option th
 
 - S033: unused cost in the data.
 
-- Cost gaps against the 30 Jun and 30 Sep appraisals.
+- Cost gaps against the 30 Jun and 30 Sep appraisals. At 30 Jun almost all of the gap is in S026, whose lots are all opening lots from before April 2025. Cause not known; revisit with the 31 Mar 2025 appraisal.
 
 - S013 and S059: why some gain cells are blank in the workbook.
 
