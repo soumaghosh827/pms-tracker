@@ -1,0 +1,120 @@
+"""The window. Run from the repo folder: python -m pmsgains.app"""
+import datetime as dt
+import functools
+from pathlib import Path
+
+from pmsgains.service import flow
+from pmsgains.store import Store
+
+DATA = Path(__file__).resolve().parents[1] / "data"  # private, never committed
+TYPES = {"statement": "PDF files (*.pdf)", "appraisal": "PDF files (*.pdf)"}
+
+PAGE = """<!doctype html><meta charset=utf-8><title>PMS Gains</title>
+<style>:root{color-scheme:light dark}body{font:15px/1.6 system-ui,sans-serif;margin:20px}
+fieldset,details{border:1px solid #8886;border-radius:8px;margin:0 0 12px;padding:10px 14px}
+button,select,input{font:inherit;margin:3px 6px 3px 0}span{opacity:.75;margin-right:12px}
+iframe{width:100%;height:75vh;border:1px solid #8886;border-radius:8px;background:Canvas}</style>
+<fieldset><legend>PMS</legend><select id=pms onchange=reset()></select>
+<input id=name placeholder="New PMS name"><button onclick=add()>Add</button></fieldset>
+<details><summary>First-time setup (once per PMS)</summary>
+<div>Last completed quarter ended <input type=date id=end></div>
+<div><button onclick="pick('closing')">Closing lots CSV</button><span id=closing></span></div>
+<div><button onclick="pick('register')">Security register CSV</button><span id=register></span></div>
+<div><button onclick="pick('march')">31 Mar rates CSV</button><span id=march></span></div>
+<div><button onclick="pick('last')">Quarter-end rates CSV</button><span id=last></span></div>
+<button onclick=setup()>Save setup</button></details>
+<fieldset><legend>Run a quarter</legend>
+<div>Financial year starting <input type=number id=fy value=2026 style="width:6em">
+<select id=q><option value=1>Apr-Jun<option value=2>Jul-Sep<option value=3 selected>Oct-Dec<option value=4>Jan-Mar</select></div>
+<div><button onclick="pick('statement')">Transaction PDF</button><span id=statement></span></div>
+<div><button onclick="pick('appraisal')">Appraisal PDF</button><span id=appraisal></span></div>
+<div><button onclick="pick('actions')">Splits and bonuses CSV (if any)</button><span id=actions></span></div>
+<div><input type=password id=password placeholder="PDF password (if any)"></div>
+<button id=go onclick=run()>Run</button></fieldset>
+<p id=msg></p><iframe id=review hidden></iframe>
+<script>
+const $ = id => document.getElementById(id), api = () => pywebview.api;
+const say = r => { $('msg').textContent = [r.error || r.message || '', ...(r.warnings || [])].join(' | ') };
+function reset(){ api().clear(); for (const k of ['closing','register','march','last','statement','appraisal','actions']) $(k).textContent=''; $('review').hidden=true; say({}) }
+async function refresh(chosen){ $('pms').replaceChildren(...(await api().pms_list()).map(([i,n]) => new Option(n,i))); if (chosen) $('pms').value=chosen }
+async function add(){ const r = await api().add_pms($('name').value); say(r); if (r.id){ await refresh(r.id); $('name').value=''; reset() } }
+async function pick(k){ const r = await api().pick(k); if (r.name) $(k).textContent = r.name; else if (r.error) say(r) }
+async function setup(){ say(await api().setup($('pms').value, $('end').value)) }
+async function run(){ $('go').disabled=true; $('review').hidden=true; say({message:'Running...'});
+  const r = await api().run($('pms').value, $('fy').value, $('q').value, $('password').value); say(r);
+  if (r.page){ $('review').srcdoc=r.page; $('review').hidden=false } $('go').disabled=false }
+window.addEventListener('pywebviewready', () => refresh());
+</script>"""
+
+
+def safe(method):
+    """Show errors on screen instead of failing silently."""
+    @functools.wraps(method)
+    def wrapper(*args):
+        try:
+            return method(*args)
+        except Exception as e:  # noqa: BLE001
+            return {"error": f"{type(e).__name__}: {e}"}
+    return wrapper
+
+
+class Api:
+    def __init__(self, store: Store):  # names start with _ so the page cannot reach them
+        self._store = store
+        self._picked: dict[str, str] = {}
+
+    def pms_list(self):
+        return self._store.pms_list()
+
+    def clear(self):
+        self._picked.clear()
+
+    @safe
+    def add_pms(self, name):
+        return {"id": self._store.add_pms(name)}
+
+    @safe
+    def pick(self, kind):
+        import webview
+
+        dialogs = getattr(webview, "FileDialog", None)  # newer pywebview
+        found = webview.windows[0].create_file_dialog(
+            dialogs.OPEN if dialogs else webview.OPEN_DIALOG,
+            file_types=(TYPES.get(kind, "CSV files (*.csv)"),))
+        if not found:
+            return {}
+        self._picked[kind] = found[0]
+        return {"name": Path(found[0]).name}
+
+    @safe
+    def setup(self, pms, end):
+        missing = [k for k in ("closing", "register", "march", "last") if k not in self._picked]
+        if not pms or not end or missing:
+            return {"error": "Choose a PMS, the quarter-end date and all four files."}
+        day = dt.date.fromisoformat(end)
+        if (day.month, day.day) not in ((3, 31), (6, 30), (9, 30), (12, 31)):
+            return {"error": "The date must be a quarter-end."}
+        march = dt.date(day.year - (day.month < 4), 3, 31)
+        flow.first_setup(self._store, int(pms), day, self._picked["closing"], self._picked["register"],
+                         {march: self._picked["march"], day: self._picked["last"]})
+        return {"message": "Setup saved."}
+
+    @safe
+    def run(self, pms, fy, quarter, password):
+        if not pms or "statement" not in self._picked or "appraisal" not in self._picked:
+            return {"error": "Choose a PMS and both PDFs."}
+        result = flow.run(self._store, int(pms), int(fy), int(quarter), self._picked["statement"],
+                          self._picked["appraisal"], self._picked.get("actions"), password or None)
+        page = result.review.read_text(encoding="utf-8") if result.review else None
+        return {"message": result.message, "warnings": list(result.warnings), "page": page}
+
+
+def main():
+    import webview
+
+    webview.create_window("PMS Gains", html=PAGE, js_api=Api(Store(DATA)), width=1100, height=850)
+    webview.start()
+
+
+if __name__ == "__main__":
+    main()
