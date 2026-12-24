@@ -10,7 +10,7 @@ def trail(tmp_path):
 
 def test_each_lot_used_shows_both_sources(tmp_path, capsys):
     code, out = run(tmp_path, capsys, [BUY, (*SELL[:3], 12, 150, 1800)])
-    assert code == 0, out
+    assert code == 2, out  # no appraisal given
     old, new = trail(tmp_path)
     assert (old["quantity"], old["gain"], new["quantity"], new["gain"]) == ("10.0", "500.0", "2.0", "40.0")
     assert old["buy_source"] == "open.csv row 2"
@@ -24,3 +24,4 @@ def test_source_is_carried_in_the_closing_file(tmp_path, capsys):
         old, new = list(csv.DictReader(f))
     assert old["source"] == "open.csv row 2; split x2 on 2026-10-15"
     assert new["source"].endswith("s.xlsx row 2; split x2 on 2026-10-15")  # bought before the split
+

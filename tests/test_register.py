@@ -88,7 +88,7 @@ def test_runner_uses_register_spellings(tmp_path, capsys):
     reg.save(tmp_path / "r.csv")
     sell = (SELL[0], "Abc Co", *SELL[2:])
     code, out = run(tmp_path, capsys, [BUY, sell], extra=["--register", str(tmp_path / "r.csv")])
-    assert code == 0, out
+    assert code == 2, out  # no appraisal given
     assert "new names: 0" in out
 
 
@@ -101,3 +101,4 @@ def test_runner_stops_on_unknown_name_without_printing_it(tmp_path, capsys):
         run(tmp_path, capsys, [trade], extra=["--register", str(tmp_path / "r.csv")])
     assert "1 names" in str(stop.value) and "Secretco" not in str(stop.value)
     assert "Secretco" in (tmp_path / "out" / "names_to_confirm.csv").read_text()
+
