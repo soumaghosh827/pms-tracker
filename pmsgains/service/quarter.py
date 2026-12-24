@@ -149,7 +149,7 @@ def load_actions(path, base):
             splits.append(Split(sec, day, value))
         else:
             bonus.append(Txn(sec, day, OTHER, value, 0.0, 0.0, 0.0, None, "Bonus", 100000 + i,
-                             f"actions file row {i}"))
+                             r.get("source") or f"actions file row {i}"))
     return bonus, splits
 
 
@@ -372,6 +372,13 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
                 ("Notional and reversal by security", ["Security", "Quantity", "Notional", "Movement", "Reversal"],
                  [[names[r.security], r.closing_quantity, r.notional_closing, r.notional_movement, r.reversal]
                   for r in rows])]
+    used = [[names[base(r["security"])], r["type"], to_date(r["date"]), num(r["value"]),
+             r.get("source") or f"actions file row {i}"]
+            for i, r in enumerate(read(a.actions) if a.actions else [], start=2)
+            if q.start < to_date(r["date"]) <= q.end]
+    if used:
+        evidence.append(("Splits and bonuses used, with their source",
+                         ["Security", "Type", "Date", "Value", "Source"], used))
     write_review(os.path.join(a.out, f"q{a.quarter}_review.html"),
                  f"{q.start + dt.timedelta(1):%d %b} to {q.end:%d %b %Y}",
                  sorted(items, key=lambda i: (i[0], str(i[1]))), figures, page_checks, evidence)

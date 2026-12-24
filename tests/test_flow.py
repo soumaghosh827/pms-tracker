@@ -109,3 +109,61 @@ def test_names_are_saved_all_together_or_not_at_all(tmp_path):
     with pytest.raises(ValueError):
         flow.confirm_names(store, 1, {"New Co": "new", "Other": "S999"})
     assert store.load_register(1).find("New Co") is None
+
+
+def real_run(store, tmp_path, monkeypatch, quantity):
+    """Only extraction is faked: the appraisal shows this many Abc shares."""
+    for day, rate in ((MAR, 120), (JUN, 140)):
+        (tmp_path / "rates.csv").write_text(f"security,rate_date,rate\nAbc,{day},{rate}\n")
+        store.add_file(1, "rates", day, tmp_path / "rates.csv")
+
+    def extract(pdf, out, password=None):
+        if Path(out).name == "statement":
+            cols, rows = ["Tran Date", "Security", "Transaction Description", "Quantity", "Unit Price",
+                          "Settlement Amount", "STT"], []
+        else:
+            cols, rows = ["Security", "Quantity", "Cost", "Price"], [["Abc", quantity, 1000, 150]]
+        path = Path(out) / "transactions.xlsx"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(rows, columns=cols).to_excel(path, sheet_name="Transactions", index=False)
+        return path, []
+
+    monkeypatch.setattr(flow, "extract", extract)
+
+
+def test_typed_bonus_is_used_and_marked(tmp_path, monkeypatch):
+    store = setup(tmp_path)
+    real_run(store, tmp_path, monkeypatch, 15)
+    flow.add_entry(store, 1, 2026, 2, "S001", "bonus", "2026-08-14", "5")
+    result = go(store, tmp_path)
+    assert result.status == "passed", result.message
+    assert "entered in app" in result.review.read_text(encoding="utf-8")
+
+
+def test_same_entry_typed_and_in_csv_stops(tmp_path, monkeypatch):
+    store = setup(tmp_path)
+    real_run(store, tmp_path, monkeypatch, 15)
+    flow.add_entry(store, 1, 2026, 2, "S001", "bonus", "2026-08-14", "5")
+    (tmp_path / "x.csv").write_text("security,type,date,value\nAbc,Bonus,14/08/2026,5\n")
+    result = flow.run(store, 1, 2026, 2, tmp_path / "s.pdf", tmp_path / "a.pdf", tmp_path / "x.csv")
+    assert result.status == "stopped" and "also in the CSV" in result.message
+
+
+@pytest.mark.parametrize("security, kind, day, value", [
+    ("S999", "bonus", "2026-08-14", "5"), ("S001", "merger", "2026-08-14", "5"),
+    ("S001", "bonus", "2026-06-30", "5"), ("S001", "bonus", "", "5"),
+    ("S001", "bonus", "2026-08-14", "0"), ("S001", "bonus", "2026-08-14", "nan"),
+])
+def test_bad_entry_is_refused(tmp_path, security, kind, day, value):
+    with pytest.raises(ValueError):
+        flow.add_entry(setup(tmp_path), 1, 2026, 2, security, kind, day, value)
+
+
+def test_entry_is_listed_once_and_can_be_removed(tmp_path):
+    store = setup(tmp_path)
+    flow.add_entry(store, 1, 2026, 2, "S001", "split", "2026-09-02", "2")
+    with pytest.raises(ValueError):
+        flow.add_entry(store, 1, 2026, 2, "S001", "split", "2026-09-02", "2")
+    [entry] = store.entries(1, SEP)
+    store.remove_entry(1, entry["id"])
+    assert store.entries(1, SEP) == []

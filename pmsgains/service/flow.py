@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from pmsgains.core.quarters import fy_quarters
 from pmsgains.ledger.appraisal import is_cash, read_appraisal
 from pmsgains.ledger.register import Register
 from pmsgains.service.extract import extract
-from pmsgains.service.quarter import QuarterReport, QuarterRequest, Stopped, run_quarter
+from pmsgains.service.quarter import QuarterReport, QuarterRequest, Stopped, run_quarter, to_date
 from pmsgains.store import Store
 
 
@@ -35,12 +36,58 @@ def first_setup(store: Store, pms: int, last_end: dt.date, closing, register, ra
 def name_choices(store: Store, pms: int, names) -> dict:
     """What to offer for each unconfirmed name. Nothing is chosen for the person."""
     register = store.load_register(pms)
+    return {"names": [{"name": n, "suggested": register.suggest(n)} for n in names],
+            "securities": securities(store, pms)}
+
+
+def securities(store: Store, pms: int) -> list[tuple[str, str]]:
+    """(ID, main spelling), in name order."""
     main = {}
-    for sid, spelling, _ in register.rows:
+    for sid, spelling, _ in store.load_register(pms).rows:
         if spelling:
             main.setdefault(sid, spelling)
-    return {"names": [{"name": n, "suggested": register.suggest(n)} for n in names],
-            "securities": sorted(main.items(), key=lambda s: s[1].lower())}
+    return sorted(main.items(), key=lambda s: s[1].lower())
+
+
+def add_entry(store: Store, pms: int, fy: int, quarter: int, security, kind, day, value) -> None:
+    q = fy_quarters(fy)[quarter - 1]
+    if security not in dict(securities(store, pms)):
+        raise ValueError("choose a security")
+    if kind not in ("bonus", "split"):
+        raise ValueError("choose bonus or split")
+    if not day or not q.start < dt.date.fromisoformat(day) <= q.end:
+        raise ValueError("the date must be inside the chosen quarter")
+    number = float(value or 0)
+    if not math.isfinite(number) or number <= 0:
+        raise ValueError("the value must be a number above zero")
+    if any((e["security"], e["type"], e["date"]) == (security, kind, day) for e in store.entries(pms, q.end)):
+        raise ValueError("that entry is already there")
+    store.add_entry(pms, q.end, security, kind, dt.date.fromisoformat(day), number)
+
+
+def merge_actions(store: Store, pms: int, end: dt.date, picked, register: Register, out: Path):
+    """One actions file from the picked CSV and the entries typed in the app."""
+    entries = store.entries(pms, end)
+    if not entries:
+        return picked
+    rows, seen = [], set()
+    if picked:
+        with open(picked, newline="", encoding="utf-8-sig") as f:
+            for i, r in enumerate(csv.DictReader(f), start=2):
+                seen.add((register.find(r["security"]), r["type"].strip().lower(), to_date(r["date"])))
+                rows.append([r["security"], r["type"], r["date"], r["value"], f"{Path(picked).name} row {i}"])
+    names = dict(securities(store, pms))
+    for e in entries:
+        if (e["security"], e["type"], dt.date.fromisoformat(e["date"])) in seen:
+            raise Stopped(f"STOPPED: the {e['type']} of {names[e['security']]} on {e['date']} is typed in the "
+                          "app and also in the CSV. Remove one.")
+        rows.append([names[e["security"]], e["type"], e["date"], e["value"], f"entered in app on {e['added']}"])
+    path = out / "actions.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["security", "type", "date", "value", "source"])
+        w.writerows(rows)
+    return path
 
 
 def confirm_names(store: Store, pms: int, answers: dict) -> None:
@@ -83,6 +130,9 @@ def run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal_
             warnings.append(f"Statement has other table layouts, not read as trades: {', '.join(others)}")
 
     try:
+        if actions:
+            actions = store.add_file(pms, "actions", q.end, actions)
+        actions = merge_actions(store, pms, q.end, actions, register, out)
         report = run_quarter(QuarterRequest(
             opening=str(opening), statement=str(sheets["statement"]), out=str(out), fy=fy, quarter=quarter,
             rates=tuple(rates), register=str(names), actions=None if actions is None else str(actions),

@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS files (pms INTEGER NOT NULL, kind TEXT NOT NULL, quar
 CREATE TABLE IF NOT EXISTS names (pms INTEGER NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, note TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS lots (pms INTEGER NOT NULL, quarter_end TEXT NOT NULL, security TEXT, purchase_date TEXT,
     quantity TEXT, cost_per_unit TEXT, status TEXT, source TEXT);
+CREATE TABLE IF NOT EXISTS actions (id INTEGER PRIMARY KEY, pms INTEGER NOT NULL, quarter_end TEXT NOT NULL,
+    security TEXT NOT NULL, type TEXT NOT NULL, date TEXT NOT NULL, value REAL NOT NULL, added TEXT NOT NULL,
+    UNIQUE (pms, security, type, date));
 """
 
 
@@ -67,6 +70,25 @@ class Store:
             rows = db.execute("SELECT kind, path FROM files WHERE pms = ? AND quarter_end = ? ORDER BY rowid",
                               (pms, quarter_end.isoformat())).fetchall()
         return {kind: self.folder / path for kind, path in rows}
+
+    def add_entry(self, pms: int, quarter_end: dt.date, security: str, kind: str, day: dt.date, value: float):
+        """A split or bonus typed in the app. The same one twice is refused."""
+        with self._db() as db:
+            db.execute("INSERT INTO actions (pms, quarter_end, security, type, date, value, added) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (pms, quarter_end.isoformat(), security, kind, day.isoformat(), value,
+                        dt.date.today().isoformat()))
+
+    def entries(self, pms: int, quarter_end: dt.date) -> list[dict]:
+        keys = ("id", "security", "type", "date", "value", "added")
+        with self._db() as db:
+            rows = db.execute(f"SELECT {', '.join(keys)} FROM actions WHERE pms = ? AND quarter_end = ? "
+                              "ORDER BY date, id", (pms, quarter_end.isoformat())).fetchall()
+        return [dict(zip(keys, r)) for r in rows]
+
+    def remove_entry(self, pms: int, entry: int) -> None:
+        with self._db() as db:
+            db.execute("DELETE FROM actions WHERE pms = ? AND id = ?", (pms, entry))
 
     def save_register(self, pms: int, register: Register) -> None:
         with self._db() as db:

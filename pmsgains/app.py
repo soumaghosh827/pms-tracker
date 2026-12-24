@@ -3,6 +3,7 @@ import datetime as dt
 import functools
 from pathlib import Path
 
+from pmsgains.core.quarters import fy_quarters
 from pmsgains.service import flow
 from pmsgains.store import Store
 
@@ -24,22 +25,40 @@ iframe{width:100%;height:75vh;border:1px solid #8886;border-radius:8px;backgroun
 <div><button onclick="pick('last')">Quarter-end rates CSV</button><span id=last></span></div>
 <button onclick=setup()>Save setup</button></details>
 <fieldset><legend>Run a quarter</legend>
-<div>Financial year starting <input type=number id=fy value=2026 style="width:6em">
-<select id=q><option value=1>Apr-Jun<option value=2>Jul-Sep<option value=3 selected>Oct-Dec<option value=4>Jan-Mar</select></div>
+<div>Financial year starting <input type=number id=fy onchange=load() value=2026 style="width:6em">
+<select id=q onchange=load()><option value=1>Apr-Jun<option value=2>Jul-Sep<option value=3 selected>Oct-Dec<option value=4>Jan-Mar</select></div>
 <div><button onclick="pick('statement')">Transaction PDF</button><span id=statement></span></div>
 <div><button onclick="pick('appraisal')">Appraisal PDF</button><span id=appraisal></span></div>
 <div><button onclick="pick('actions')">Splits and bonuses CSV (if any)</button><span id=actions></span></div>
 <div><input type=password id=password placeholder="PDF password (if any)"></div>
 <button id=go onclick=run()>Run</button></fieldset>
+<fieldset><legend>Splits and bonuses in this quarter</legend>
+<select id=sec></select><select id=etype onchange=hint()><option value=bonus>Bonus<option value=split>Split</select>
+<input type=date id=edate><input type=number id=evalue min=0 step=any placeholder="Shares received">
+<button onclick=addEntry()>Add</button><div id=entries></div></fieldset>
 <p id=msg></p><div id=names></div><iframe id=review hidden></iframe>
 <script>
 const $ = id => document.getElementById(id), api = () => pywebview.api;
 const say = r => { $('msg').textContent = [r.error || r.message || '', ...(r.warnings || [])].join(' | ') };
-function reset(){ api().clear(); for (const k of ['closing','register','march','last','statement','appraisal','actions']) $(k).textContent=''; $('names').replaceChildren(); $('review').hidden=true; say({}) }
+function reset(){ api().clear(); for (const k of ['closing','register','march','last','statement','appraisal','actions']) $(k).textContent=''; $('names').replaceChildren(); $('review').hidden=true; say({}); load() }
 async function refresh(chosen){ $('pms').replaceChildren(...(await api().pms_list()).map(([i,n]) => new Option(n,i))); if (chosen) $('pms').value=chosen }
+const period = () => [$('pms').value, $('fy').value, $('q').value];
+function hint(){ $('evalue').placeholder = $('etype').value === 'bonus' ? 'Shares received' : 'New shares per old' }
+async function load(){
+  if (!$('pms').value) return;
+  const r = await api().entries(...period()); if (r.error) return say(r);
+  $('sec').replaceChildren(new Option('Security', ''), ...r.securities.map(([i,n]) => new Option(n, i)));
+  const names = Object.fromEntries(r.securities);
+  $('entries').replaceChildren(...r.entries.map(e => {
+    const row = document.createElement('div'), b = document.createElement('button');
+    row.append(`${names[e.security]}: ${e.type}, ${e.date}, ${e.value} ${e.type === 'bonus' ? 'shares received' : 'new shares per old'} `, b);
+    b.textContent = 'Remove'; b.onclick = async () => change(await api().remove_entry(period()[0], e.id));
+    return row })) }
+async function change(r){ say(r); if (!r.error){ $('review').hidden=true; await load() } }
+async function addEntry(){ await change(await api().add_entry(...period(), $('sec').value, $('etype').value, $('edate').value, $('evalue').value)) }
 async function add(){ const r = await api().add_pms($('name').value); say(r); if (r.id){ await refresh(r.id); $('name').value=''; reset() } }
 async function pick(k){ const r = await api().pick(k); if (r.name) $(k).textContent = r.name; else if (r.error) say(r) }
-async function setup(){ say(await api().setup($('pms').value, $('end').value)) }
+async function setup(){ say(await api().setup($('pms').value, $('end').value)); load() }
 function askNames(pms, c){
   const picks = c.names.map(item => {
     const s = document.createElement('select'), near = new Set(item.suggested.map(x => x[0]));
@@ -50,12 +69,12 @@ function askNames(pms, c){
     const row = document.createElement('div'); row.append(item.name + ' ', s); $('names').append(row); return s });
   const b = document.createElement('button'); b.textContent = 'Save names and run again';
   b.onclick = async () => { const r = await api().confirm_names(pms, Object.fromEntries(picks.filter(s => s.value).map(s => [s.dataset.name, s.value])));
-    if (r.error) say(r); else run() };
+    if (r.error) say(r); else { await load(); run() } };
   $('names').append(b) }
 async function run(){ const pms = $('pms').value; $('go').disabled=true; $('names').replaceChildren(); $('review').hidden=true; say({message:'Running...'});
   const r = await api().run(pms, $('fy').value, $('q').value, $('password').value); say(r);
   if (r.page){ $('review').srcdoc=r.page; $('review').hidden=false } if (r.choices) askNames(pms, r.choices); $('go').disabled=false }
-window.addEventListener('pywebviewready', () => refresh());
+window.addEventListener('pywebviewready', async () => { await refresh(); load() });
 </script>"""
 
 
@@ -110,6 +129,22 @@ class Api:
         flow.first_setup(self._store, int(pms), day, self._picked["closing"], self._picked["register"],
                          {march: self._picked["march"], day: self._picked["last"]})
         return {"message": "Setup saved."}
+
+    @safe
+    def entries(self, pms, fy, quarter):
+        end = fy_quarters(int(fy))[int(quarter) - 1].end
+        return {"securities": flow.securities(self._store, int(pms)),
+                "entries": self._store.entries(int(pms), end)}
+
+    @safe
+    def add_entry(self, pms, fy, quarter, security, kind, day, value):
+        flow.add_entry(self._store, int(pms), int(fy), int(quarter), security, kind, day, value)
+        return {"message": "Saved. Run the quarter to apply it."}
+
+    @safe
+    def remove_entry(self, pms, entry):
+        self._store.remove_entry(int(pms), int(entry))
+        return {"message": "Removed. Run the quarter to apply the change."}
 
     @safe
     def confirm_names(self, pms, answers):
