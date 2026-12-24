@@ -14,7 +14,7 @@ class Txn:
     quantity: float
     price: float | None
     settlement_amount: float | None
-    stt: float = 0.0
+    stt: float | None = 0.0  # None = blank in the statement
     brokerage_per_unit: float | None = None
     description: str = ""
     source_row: int = 0

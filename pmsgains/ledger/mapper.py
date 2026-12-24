@@ -60,7 +60,7 @@ def map_frame(df: pd.DataFrame, file: str = "extract") -> tuple[list[Txn], list[
             None if qty is None else abs(qty),
             number(row["Unit Price"]),
             None if amount is None else abs(amount),
-            0.0 if stt is None else abs(stt),
+            None if stt is None else abs(stt),
             None,
             text(row["Transaction Description"]),
             row_no,

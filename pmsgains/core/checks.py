@@ -18,6 +18,8 @@ def check_txn(t: Txn) -> list[Flag]:
         flags.append(hold("settlement amount blank or unreadable"))
     if t.price is None:
         flags.append(hold("price blank or unreadable"))
+    if t.stt is None:
+        flags.append(hold("STT blank or unreadable"))
     if not t.description.strip():
         flags.append(hold("description blank"))
     return flags
