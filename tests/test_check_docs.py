@@ -17,7 +17,7 @@ def test_wrong_value_is_reported():
 
 def test_missing_name_is_reported():
     bad = RULES.replace(":AMOUNT_GAP`", ":NO_SUCH`")
-    assert check(bad, ROOT) == ["tools/run_quarter.py:NO_SUCH: not found in the code"]
+    assert check(bad, ROOT) == ["pmsgains/service/quarter.py:NO_SUCH: not found in the code"]
 
 
 def test_no_table_is_a_failure():

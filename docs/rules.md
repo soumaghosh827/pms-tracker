@@ -144,4 +144,4 @@ Checked by `tools/check_docs.py`. These are what the code does today, not what t
 | Long-term months | `pmsgains/core/engine.py:run_quarters.long_months` | `12` |
 | Keep duplicate rows | `pmsgains/core/engine.py:run_quarters.keep_duplicates` | `False` |
 | Settlement check limit (₹) | `pmsgains/core/checks.py:check_settlement.tolerance` | `1.0` |
-| Runner amount gap (share of quantity × price) | `tools/run_quarter.py:AMOUNT_GAP` | `0.01` |
+| Runner amount gap (share of quantity × price) | `pmsgains/service/quarter.py:AMOUNT_GAP` | `0.01` |
