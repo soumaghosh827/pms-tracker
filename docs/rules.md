@@ -70,6 +70,7 @@ The rules behind the calculations. It replaces Rule Book v1.2 and the online rul
 | A security that cannot be run safely is left out, listed, and the total marked provisional. (K7) | Stated |
 | Hold triggers: corporate action; blank or unreadable quantity, settlement amount, price, description or STT; opening lot without date, cost or quantity; trade outside the financial year; oversell; held in an earlier run. A row with an unreadable date or name is not held: it fails the run’s checks. | In code |
 | Compare realised, notional and reversal with the workbook for an agreed quarter. (K5) | Stated |
+| A quarter run passes only when closing quantities match the appraisal. Without an appraisal it is marked not checked. | Stated. In the quarter runner. |
 | The same inputs always give the same output. (K6) | Stated |
 
 ## Settings to make configurable
@@ -128,6 +129,7 @@ Each setting should be held per PMS with an effective-from date. A new option th
 | 24 Dec 2026 | Moved to the repo as Markdown. Added traceability, name, hold-trigger and roll-forward rules; corrected code status; added open items from v1.2. |
 | 24 Dec 2026 | A blank STT now holds the security instead of counting as zero. |
 | 24 Dec 2026 | The quarter runner skips the blank row left for a fully sold security. 31 Mar 2026 appraisal received; its rates match the workbook. |
+| 24 Dec 2026 | Added the appraisal match rule for a quarter run. |
 
 ## Code defaults
 

@@ -47,7 +47,8 @@ def write_review(path, title, items, figures, checks, evidence):
         mark = f"<span class=bad>✗ {failed} failed:</span>" if failed else "<span class=ok>✓</span>"
         out.append(f"<details><summary>{mark} {escape(label[:1].upper() + label[1:])}<small>{escape(how)}</small></summary>"
                    + table(head, rows) + "</details>")
-    out.append("<h2>Trace the figures</h2>")
+    if evidence:
+        out.append("<h2>Trace the figures</h2>")
     out += [f"<details><summary>{escape(label)}</summary>{table(head, rows)}</details>" for label, head, rows in evidence]
     with open(path, "w", encoding="utf-8") as f:
         f.write("".join(out))

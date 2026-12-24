@@ -101,4 +101,5 @@ def test_runner_stops_on_unknown_name_without_printing_it(tmp_path, capsys):
         run(tmp_path, capsys, [trade], extra=["--register", str(tmp_path / "r.csv")])
     assert "1 names" in str(stop.value) and "Secretco" not in str(stop.value)
     assert "Secretco" in (tmp_path / "out" / "names_to_confirm.csv").read_text()
+    assert "Secretco" in (tmp_path / "out" / "q3_review.html").read_text(encoding="utf-8")
 

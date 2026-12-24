@@ -161,8 +161,16 @@ def main(argv):
         write(os.path.join(a.out, "names_to_confirm.csv"),
               ["name", "same_as", "suggestion_1", "suggestion_2", "suggestion_3"],
               [[n, "", *(f"{i} {s}" for i, s in register.suggest(n))] for n in sorted(unknown)])
+        near = [[n, ", ".join(f"{i} {s}" for i, s in register.suggest(n))] for n in sorted(unknown)]
+        action = "Fill same_as in names_to_confirm.csv, then run security_register.py confirm"
+        write_review(os.path.join(a.out, f"q{a.quarter}_review.html"),
+                     f"{q.start + dt.timedelta(1):%d %b} to {q.end:%d %b %Y}",
+                     [(1, n, "name not in the register", action) for n, _ in near], [],
+                     [("every security name is confirmed", "The run stops until each name has an ID.",
+                       len(near), ["Name as written", "Closest matches"], near)], [])
         sys.exit(f"STOPPED: {len(unknown)} names are not in the register. "
-                 "Fill same_as in names_to_confirm.csv (an ID, or new), then run security_register.py confirm.")
+                 f"See q{a.quarter}_review.html. Fill same_as in names_to_confirm.csv (an ID, or new), "
+                 "then run security_register.py confirm.")
 
     res = run_quarters([t for t in txns if t.security not in carried],
                        [l for l in lots if l.security not in carried], [q], rates,
