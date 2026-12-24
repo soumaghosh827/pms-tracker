@@ -2,6 +2,9 @@ import datetime as dt
 from pathlib import Path
 from types import SimpleNamespace
 
+import pandas as pd
+import pytest
+
 from pmsgains.service import flow
 from pmsgains.store import LOT_COLUMNS, Store
 
@@ -71,3 +74,38 @@ def test_stop_from_the_run_is_reported(tmp_path, monkeypatch):
     monkeypatch.setattr(flow, "run_quarter", stop)
     result = go(store, tmp_path)
     assert (result.status, result.review) == ("stopped", None) and "names" in result.message
+
+def test_new_name_is_confirmed_on_screen_and_the_run_passes(tmp_path, monkeypatch):
+    store = setup(tmp_path)
+    for day, rate in ((MAR, 120), (JUN, 140)):
+        (tmp_path / "rates.csv").write_text(f"security,rate_date,rate\nAbc,{day},{rate}\n")
+        store.add_file(1, "rates", day, tmp_path / "rates.csv")
+
+    def extract(pdf, out, password=None):
+        if Path(out).name == "statement":
+            cols = ["Tran Date", "Security", "Transaction Description", "Quantity", "Unit Price",
+                    "Settlement Amount", "STT"]
+            rows = [["05/08/2026", "New Co", "Buy", 5, 130, 650, 0]]
+        else:
+            cols = ["Security", "Quantity", "Cost", "Price"]
+            rows = [["Abc", 10, 1000, 150], ["New Co", 5, 650, 135]]
+        path = Path(out) / "transactions.xlsx"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(rows, columns=cols).to_excel(path, sheet_name="Transactions", index=False)
+        return path, []
+
+    monkeypatch.setattr(flow, "extract", extract)
+    stopped = go(store, tmp_path)
+    assert (stopped.status, stopped.names) == ("stopped", ("New Co",))
+    choices = flow.name_choices(store, 1, stopped.names)
+    assert choices["names"] == [{"name": "New Co", "suggested": [("S001", "Abc")]}]
+    assert choices["securities"] == [("S001", "Abc")]
+    flow.confirm_names(store, 1, {"New Co": "new"})
+    assert go(store, tmp_path).status == "passed"
+
+
+def test_names_are_saved_all_together_or_not_at_all(tmp_path):
+    store = setup(tmp_path)
+    with pytest.raises(ValueError):
+        flow.confirm_names(store, 1, {"New Co": "new", "Other": "S999"})
+    assert store.load_register(1).find("New Co") is None

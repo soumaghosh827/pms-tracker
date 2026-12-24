@@ -31,18 +31,30 @@ iframe{width:100%;height:75vh;border:1px solid #8886;border-radius:8px;backgroun
 <div><button onclick="pick('actions')">Splits and bonuses CSV (if any)</button><span id=actions></span></div>
 <div><input type=password id=password placeholder="PDF password (if any)"></div>
 <button id=go onclick=run()>Run</button></fieldset>
-<p id=msg></p><iframe id=review hidden></iframe>
+<p id=msg></p><div id=names></div><iframe id=review hidden></iframe>
 <script>
 const $ = id => document.getElementById(id), api = () => pywebview.api;
 const say = r => { $('msg').textContent = [r.error || r.message || '', ...(r.warnings || [])].join(' | ') };
-function reset(){ api().clear(); for (const k of ['closing','register','march','last','statement','appraisal','actions']) $(k).textContent=''; $('review').hidden=true; say({}) }
+function reset(){ api().clear(); for (const k of ['closing','register','march','last','statement','appraisal','actions']) $(k).textContent=''; $('names').replaceChildren(); $('review').hidden=true; say({}) }
 async function refresh(chosen){ $('pms').replaceChildren(...(await api().pms_list()).map(([i,n]) => new Option(n,i))); if (chosen) $('pms').value=chosen }
 async function add(){ const r = await api().add_pms($('name').value); say(r); if (r.id){ await refresh(r.id); $('name').value=''; reset() } }
 async function pick(k){ const r = await api().pick(k); if (r.name) $(k).textContent = r.name; else if (r.error) say(r) }
 async function setup(){ say(await api().setup($('pms').value, $('end').value)) }
-async function run(){ $('go').disabled=true; $('review').hidden=true; say({message:'Running...'});
-  const r = await api().run($('pms').value, $('fy').value, $('q').value, $('password').value); say(r);
-  if (r.page){ $('review').srcdoc=r.page; $('review').hidden=false } $('go').disabled=false }
+function askNames(pms, c){
+  const picks = c.names.map(item => {
+    const s = document.createElement('select'), near = new Set(item.suggested.map(x => x[0]));
+    s.dataset.name = item.name; s.add(new Option('Choose', '')); s.add(new Option('New security', 'new'));
+    for (const [label, list] of [['Closest matches', item.suggested], ['Other securities', c.securities.filter(x => !near.has(x[0]))]]){
+      const g = document.createElement('optgroup'); g.label = label;
+      g.append(...list.map(([i,n]) => new Option(n + ' (' + i + ')', i))); s.append(g) }
+    const row = document.createElement('div'); row.append(item.name + ' ', s); $('names').append(row); return s });
+  const b = document.createElement('button'); b.textContent = 'Save names and run again';
+  b.onclick = async () => { const r = await api().confirm_names(pms, Object.fromEntries(picks.filter(s => s.value).map(s => [s.dataset.name, s.value])));
+    if (r.error) say(r); else run() };
+  $('names').append(b) }
+async function run(){ const pms = $('pms').value; $('go').disabled=true; $('names').replaceChildren(); $('review').hidden=true; say({message:'Running...'});
+  const r = await api().run(pms, $('fy').value, $('q').value, $('password').value); say(r);
+  if (r.page){ $('review').srcdoc=r.page; $('review').hidden=false } if (r.choices) askNames(pms, r.choices); $('go').disabled=false }
 window.addEventListener('pywebviewready', () => refresh());
 </script>"""
 
@@ -100,13 +112,25 @@ class Api:
         return {"message": "Setup saved."}
 
     @safe
+    def confirm_names(self, pms, answers):
+        if not pms or not answers:
+            return {"error": "Choose at least one name."}
+        flow.confirm_names(self._store, int(pms), answers)
+        return {"message": "Names saved."}
+
+    @safe
     def run(self, pms, fy, quarter, password):
         if not pms or "statement" not in self._picked or "appraisal" not in self._picked:
             return {"error": "Choose a PMS and both PDFs."}
         result = flow.run(self._store, int(pms), int(fy), int(quarter), self._picked["statement"],
                           self._picked["appraisal"], self._picked.get("actions"), password or None)
-        page = result.review.read_text(encoding="utf-8") if result.review else None
-        return {"message": result.message, "warnings": list(result.warnings), "page": page}
+        reply = {"message": result.message, "warnings": list(result.warnings), "page": None}
+        if result.names:  # the panel replaces the review page, which only has command-line steps
+            reply["message"] = f"{len(result.names)} names need confirming."
+            reply["choices"] = flow.name_choices(self._store, int(pms), result.names)
+        elif result.review:
+            reply["page"] = result.review.read_text(encoding="utf-8")
+        return reply
 
 
 def main():

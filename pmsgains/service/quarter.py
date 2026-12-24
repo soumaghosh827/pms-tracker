@@ -24,6 +24,10 @@ AMOUNT_GAP = 0.01  # settlement amount may differ from quantity x price by broke
 class Stopped(Exception):
     """The run cannot continue. The message starts with STOPPED:"""
 
+    def __init__(self, message, names=()):
+        super().__init__(message)
+        self.names = tuple(names)  # unconfirmed security names, for the app to ask about
+
 
 @dataclass(frozen=True)
 class QuarterRequest:
@@ -255,7 +259,7 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
                        len(near), ["Name as written", "Closest matches"], near)], [])
         raise Stopped(f"STOPPED: {len(unknown)} names are not in the register. "
                  f"See q{a.quarter}_review.html. Fill same_as in names_to_confirm.csv (an ID, or new), "
-                 "then run security_register.py confirm.")
+                 "then run security_register.py confirm.", sorted(unknown))
 
     res = run_quarters([t for t in txns if t.security not in carried],
                        [l for l in lots if l.security not in carried], [q], rates,

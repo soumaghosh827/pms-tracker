@@ -21,6 +21,7 @@ class Outcome:
     review: Path | None
     warnings: tuple[str, ...] = ()
     report: QuarterReport | None = None
+    names: tuple[str, ...] = ()
 
 
 def first_setup(store: Store, pms: int, last_end: dt.date, closing, register, rate_files: dict) -> None:
@@ -29,6 +30,25 @@ def first_setup(store: Store, pms: int, last_end: dt.date, closing, register, ra
     store.save_register(pms, Register.load(register))
     for day, path in rate_files.items():
         store.add_file(pms, "rates", day, path)
+
+
+def name_choices(store: Store, pms: int, names) -> dict:
+    """What to offer for each unconfirmed name. Nothing is chosen for the person."""
+    register = store.load_register(pms)
+    main = {}
+    for sid, spelling, _ in register.rows:
+        if spelling:
+            main.setdefault(sid, spelling)
+    return {"names": [{"name": n, "suggested": register.suggest(n)} for n in names],
+            "securities": sorted(main.items(), key=lambda s: s[1].lower())}
+
+
+def confirm_names(store: Store, pms: int, answers: dict) -> None:
+    """answers: {name: "new" or a security ID}. Saved all together or not at all."""
+    register = store.load_register(pms)
+    for name, same_as in answers.items():
+        register.add(name, None if same_as == "new" else same_as)
+    store.save_register(pms, register)
 
 
 def run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal_pdf, actions=None,
@@ -68,7 +88,7 @@ def run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal_
             rates=tuple(rates), register=str(names), actions=None if actions is None else str(actions),
             appraisal=str(sheets["appraisal"])))
     except Stopped as e:
-        return Outcome("stopped", str(e), review if review.is_file() else None, tuple(warnings))
+        return Outcome("stopped", str(e), review if review.is_file() else None, tuple(warnings), names=e.names)
 
     if report.status != "passed":
         return Outcome("failed", "Checks failed. See the review page.", review, tuple(warnings), report)
