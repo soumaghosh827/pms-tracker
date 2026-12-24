@@ -16,4 +16,5 @@ security_id_map.csv
 fifo_out/
 run_*/
 codebase.md
-only_code.md
+only_code*.md
+structure.txt
