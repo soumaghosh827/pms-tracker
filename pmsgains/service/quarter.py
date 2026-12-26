@@ -118,12 +118,12 @@ def write(path, header, rows):
         w.writerows(rows)
 
 
-def load_rates(paths):
+def load_rates(paths, name_of=norm):
     rates = {}
     for path in paths:
         with open(path, newline="", encoding="utf-8-sig") as f:
             for r in csv.DictReader(f):
-                rates[(norm(r["security"]), to_date(r["rate_date"]))] = num(r["rate"])
+                rates[(name_of(r["security"]), to_date(r["rate_date"]))] = num(r["rate"])
     return rates
 
 
@@ -215,7 +215,7 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
                         source=r.get("source") or f"{os.path.basename(a.opening)} row {i}"))
 
     rates = {}
-    for (sec, day), rate in load_rates(a.rates).items():
+    for (sec, day), rate in load_rates(a.rates, str).items():
         at = (group(sec), day)
         if at in rates and abs(rates[at] - rate) > 0.01:
             raise Stopped("STOPPED: two different rates for one security and date (check aliases)")
@@ -327,6 +327,7 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
         moves.append([names[s], opened[s], added, sold, have[s] - opened[s] - added + sold, have[s]])
     held_now = [s for s in ordered if have[s] > 0.001]
     failed_n = dict(checks)
+    days = sorted({dt.date(a.fy, 3, 31), q.start, q.end})
     detail = {
         "statement rows that could not be read": (
             "Each trade row needs a date and a security name.", ["Problem"], [[x] for x in problems]),
@@ -345,8 +346,8 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
             "Recounted quantity and gain separately from the FIFO matching.",
             ["Security", "Opening", "Bought or bonus", "Sold", "Split change", "Closing"], moves),
         "securities missing a rate": (
-            f"A rate dated {q.end:%d %b %Y} is needed for each holding.", ["Security", "Rate"],
-            [[names[s], rates.get((s, q.end))] for s in held_now]),
+            "Only securities with a missing rate are listed.", ["Security", *(f"Rate {d:%d %b %Y}" for d in days)],
+            [[names[s], *(rates.get((s, d), "not found") for d in days)] for s in missing]),
         "appraisal quantity differences": (
             "Closing quantity compared with the PMS appraisal. Cost is shown for information.",
             ["Security", "App quantity", "Appraisal quantity", "App cost", "Appraisal cost"],

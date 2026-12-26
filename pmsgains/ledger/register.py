@@ -59,12 +59,19 @@ class Register:
 
     def suggest(self, name, n: int = 3) -> list[tuple[str, str]]:
         """Closest IDs with the matching spelling. For a person to choose from, never applied."""
-        k = key(name)
-        def score(spelling):
-            a, b = k.replace("limited", ""), key(spelling).replace("limited", "")
+        def parts(text):  # "New Ltd Previously. Old Ltd" also matches on either name alone
+            found = [str(text), *re.split(r"\bpreviously\b", str(text), flags=re.I)]
+            return {key(p).replace("limited", "") for p in found} - {""}
+
+        mine = parts(name)
+
+        def likeness(a, b):
             if min(len(a), len(b)) >= 6 and (a.startswith(b) or b.startswith(a)):
                 return 1.0  # one name is the other with words added
             return difflib.SequenceMatcher(None, a, b).ratio()
+
+        def score(spelling):
+            return max((likeness(a, b) for a in mine for b in parts(spelling)), default=0.0)
 
         close = sorted((r for r in self.rows if key(r[1]) and score(r[1]) >= 0.8),
                        key=lambda r: score(r[1]), reverse=True)
