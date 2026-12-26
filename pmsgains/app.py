@@ -5,10 +5,12 @@ from pathlib import Path
 
 from pmsgains.core.quarters import fy_quarters
 from pmsgains.service import flow
+from pmsgains.setup_panel import PANEL, SetupApi
 from pmsgains.store import Store
 
 DATA = Path(__file__).resolve().parents[1] / "data"  # private, never committed
-TYPES = {"statement": "PDF files (*.pdf)", "appraisal": "PDF files (*.pdf)"}
+TYPES = {"statement": "PDF files (*.pdf)", "appraisal": "PDF files (*.pdf)",
+         "start_appraisal": "PDF files (*.pdf)", "workbook": "Excel files (*.xlsx;*.xlsm)"}
 
 PAGE = """<!doctype html><meta charset=utf-8><title>PMS Gains</title>
 <style>:root{color-scheme:light dark}body{font:15px/1.6 system-ui,sans-serif;margin:20px}
@@ -40,7 +42,7 @@ iframe{width:100%;height:75vh;border:1px solid #8886;border-radius:8px;backgroun
 <script>
 const $ = id => document.getElementById(id), api = () => pywebview.api;
 const say = r => { $('msg').textContent = [r.error || r.message || '', ...(r.warnings || [])].join(' | ') };
-function reset(){ api().clear(); for (const k of ['closing','register','march','last','statement','appraisal','actions']) $(k).textContent=''; $('names').replaceChildren(); $('review').hidden=true; say({}); load() }
+function reset(){ api().clear(); for (const k of ['closing','register','march','last','statement','appraisal','actions','workbook','start_appraisal']) $(k).textContent=''; $('names').replaceChildren(); $('review').hidden=true; say({}); load() }
 async function refresh(chosen){ $('pms').replaceChildren(...(await api().pms_list()).map(([i,n]) => new Option(n,i))); if (chosen) $('pms').value=chosen }
 const period = () => [$('pms').value, $('fy').value, $('q').value];
 function hint(){ $('evalue').placeholder = $('etype').value === 'bonus' ? 'Shares received' : 'New shares per old' }
@@ -75,7 +77,7 @@ async function run(){ const pms = $('pms').value; $('go').disabled=true; $('name
   const r = await api().run(pms, $('fy').value, $('q').value, $('password').value); say(r);
   if (r.page){ $('review').srcdoc=r.page; $('review').hidden=false } if (r.choices) askNames(pms, r.choices); $('go').disabled=false }
 window.addEventListener('pywebviewready', async () => { await refresh(); load() });
-</script>"""
+</script>""" + PANEL
 
 
 def safe(method):
@@ -89,7 +91,7 @@ def safe(method):
     return wrapper
 
 
-class Api:
+class Api(SetupApi):
     def __init__(self, store: Store):  # names start with _ so the page cannot reach them
         self._store = store
         self._picked: dict[str, str] = {}
