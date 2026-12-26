@@ -40,6 +40,13 @@ def sheets(path) -> list[str]:
     return names
 
 
+def hidden_sheets(path) -> list[str]:
+    book = openpyxl.load_workbook(path, read_only=True)
+    names = [ws.title for ws in book.worksheets if ws.sheet_state != "visible"]
+    book.close()
+    return names
+
+
 def _rows(path, sheet):
     """(all rows, index of the header row)."""
     book = openpyxl.load_workbook(path, data_only=True, read_only=True)
@@ -70,9 +77,12 @@ def propose(path, sheet) -> dict:
         lo, hi = groups[group]
         found = [] if lo is None or hi is None else [i for i in range(lo, hi) if re.search(kinds[kind], heads[i])]
         mapping[name] = found[0] if len(found) == 1 else None
-    sample = rows[h + 1:h + 4]
-    columns = [f"{get_column_letter(i + 1)}: {rows[h][i] or ''} (e.g. "
-               f"{next((str(r[i])[:20] for r in sample if i < len(r) and r[i] is not None), '-')})"
+    def example(i):  # the first filled cell anywhere below the headings
+        filled = (str(r[i]).strip() for r in rows[h + 1:] if i < len(r) and r[i] is not None)
+        return next((v[:20] for v in filled if v not in ("", "-")), None)
+
+    columns = [f"{get_column_letter(i + 1)}: {rows[h][i] or ''} "
+               + (f"(e.g. {example(i)})" if example(i) else "(empty column)")
                for i in range(len(heads))]
     return {"mapping": mapping, "columns": columns}
 

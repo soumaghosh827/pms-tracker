@@ -21,7 +21,7 @@ const button = (box, text, fn) => { const b = document.createElement('button'); 
 const args = () => [$('pms').value, $('sheet').value, Object.fromEntries([...document.querySelectorAll('#cols select')]
   .map(s => [s.dataset.field, s.value === '' ? null : +s.value])), !!$('atend').value, $('asat').value, $('password').value, answers, fixes];
 async function pickBook(){ await pick('workbook'); const r = await api().sheets(); if (r.error) return say(r);
-  startOver(); $('sheet').replaceChildren(...r.sheets.map(n => new Option(n, n))); wipe(['cols','report']) }
+  startOver(); $('sheet').replaceChildren(...r.sheets.map(n => new Option(r.hidden.includes(n) ? n + ' (hidden)' : n, n))); wipe(['cols','report']) }
 async function columns(){ const r = await api().columns($('sheet').value); if (r.error) return say(r);
   startOver(); wipe(['cols','report']);
   for (const [field, at] of Object.entries(r.mapping)){ const s = document.createElement('select'); s.dataset.field = field;
@@ -60,7 +60,8 @@ class SetupApi:
     """Mixed into the window's Api, which provides _store and _picked."""
 
     def sheets(self):
-        return _safe(lambda: {"sheets": onboard.sheets(self._picked["workbook"])})
+        return _safe(lambda: {"sheets": onboard.sheets(self._picked["workbook"]),
+                              "hidden": onboard.hidden_sheets(self._picked["workbook"])})
 
     def columns(self, sheet):
         return _safe(lambda: onboard.propose(self._picked["workbook"], sheet))
