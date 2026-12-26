@@ -23,8 +23,11 @@ async function askNames(pms, c){
     const sum = k => group.reduce((t, n) => t + r.names[n][k], 0);
     const b = sum('bought'), s = sum('sold'), h = sum('held'), old = v && v !== 'new';
     const ok = b > 0 && Math.abs(b - s - h) <= 0.001;
-    const verdict = old ? '' : ok ? ' ✓ adds up' : b ? ' ⚠ does not add up' : ' ⚠ no buy found';
-    row.mark.textContent = ` Bought ${b}, sold ${s}, appraisal ${h}${verdict} `;
+    const verdict = old ? '' : ok ? ' ✓ adds up: likely a new security'
+      : !b ? ' ⚠ no buy found: likely another spelling'
+      : b - s < h ? ' ⚠ does not add up: likely held before, or a bonus'
+      : ' ⚠ does not add up: likely listed under another spelling';
+    row.mark.textContent = ` Bought ${b} − sold ${s} = ${+(b - s).toFixed(3)}, appraisal ${h}${verdict} `;
     row.more.open = !old && !ok } };
   for (const item of c.names){
     const pick = el('select'), mark = el('span'), more = el('details'), box = el('div');
