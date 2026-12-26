@@ -62,3 +62,15 @@ def test_oversell_and_missing_column_are_reported(tmp_path):
     assert "more than is held" in onboard.check(book, "Sheet", mapping, True, appraisal, {}).problems[0]
     with pytest.raises(ValueError, match="choose a column"):
         onboard.check(book, "Sheet", {**mapping, "open_qty": None}, False, appraisal, {})
+
+
+def test_missing_cost_is_asked_only_for_shares_still_held(tmp_path):
+    book, mapping, appraisal = inputs(tmp_path, 3)
+    wb = openpyxl.load_workbook(book)
+    wb.active["D3"], wb.active["G4"] = None, None
+    wb.save(book)
+    r = onboard.check(book, "Sheet", mapping, True, appraisal, {})
+    assert (r.sold, r.missing, r.problems) == ([3], [[4, "Abc Ltd", "2025-05-01", 5.0, 3.0]], [])
+    r = onboard.check(book, "Sheet", mapping, True, appraisal, {}, {"4": ["650", "Statement"]})
+    assert r.missing == [] and r.lots[0][2:4] == [3.0, 130.0]
+    assert "cost entered in app: Statement" in r.lots[0][5]

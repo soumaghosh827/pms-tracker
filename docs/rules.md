@@ -73,6 +73,7 @@ The rules behind the calculations. It replaces Rule Book v1.2 and the online rul
 | Compare realised, notional and reversal with the workbook for an agreed quarter. (K5) | Stated |
 | A quarter run passes only when closing quantities match the appraisal. Without an appraisal it is marked not checked. | Stated. In the quarter runner. |
 | In the app, an unknown security name stops the run until it is confirmed on screen. Nothing is preselected. | Stated. In code |
+| At workbook setup, a missing cost is asked for only if some of those shares are still held. The typed cost and its source are saved with the lot. | Stated. In code |
 | The same inputs always give the same output. (K6) | Stated |
 
 ## Settings to make configurable
