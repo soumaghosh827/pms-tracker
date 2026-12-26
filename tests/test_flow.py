@@ -98,7 +98,7 @@ def test_new_name_is_confirmed_on_screen_and_the_run_passes(tmp_path, monkeypatc
     stopped = go(store, tmp_path)
     assert (stopped.status, stopped.names) == ("stopped", ("New Co",))
     choices = flow.name_choices(store, 1, stopped.names)
-    assert choices["names"] == [{"name": "New Co", "suggested": [("S001", "Abc")]}]
+    assert choices["names"] == [{"name": "New Co", "suggested": []}]
     assert choices["securities"] == [("S001", "Abc")]
     flow.confirm_names(store, 1, {"New Co": "new"})
     assert go(store, tmp_path).status == "passed"

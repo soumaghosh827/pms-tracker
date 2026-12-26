@@ -60,8 +60,14 @@ class Register:
     def suggest(self, name, n: int = 3) -> list[tuple[str, str]]:
         """Closest IDs with the matching spelling. For a person to choose from, never applied."""
         k = key(name)
-        close = sorted((r for r in self.rows if key(r[1])),
-                       key=lambda r: difflib.SequenceMatcher(None, k, key(r[1])).ratio(), reverse=True)
+        def score(spelling):
+            a, b = k.replace("limited", ""), key(spelling).replace("limited", "")
+            if min(len(a), len(b)) >= 6 and (a.startswith(b) or b.startswith(a)):
+                return 1.0  # one name is the other with words added
+            return difflib.SequenceMatcher(None, a, b).ratio()
+
+        close = sorted((r for r in self.rows if key(r[1]) and score(r[1]) >= 0.8),
+                       key=lambda r: score(r[1]), reverse=True)
         best: dict[str, str] = {}
         for sid, spelling, _ in close:
             best.setdefault(sid, spelling)
