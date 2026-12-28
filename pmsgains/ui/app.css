@@ -1,0 +1,37 @@
+@font-face { font-family: "Plex"; font-weight: 300; src: url("fonts/ibm-plex-sans-latin-300-normal.woff2") format("woff2"); }
+@font-face { font-family: "Plex"; font-weight: 300; src: url("fonts/ibm-plex-sans-latin-ext-300-normal.woff2") format("woff2"); unicode-range: U+20B9; }
+@font-face { font-family: "Plex"; font-weight: 400; src: url("fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Plex"; font-weight: 400; src: url("fonts/ibm-plex-sans-latin-ext-400-normal.woff2") format("woff2"); unicode-range: U+20B9; }
+@font-face { font-family: "Plex"; font-weight: 500; src: url("fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Plex"; font-weight: 500; src: url("fonts/ibm-plex-sans-latin-ext-500-normal.woff2") format("woff2"); unicode-range: U+20B9; }
+@font-face { font-family: "Plex"; font-weight: 600; src: url("fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Plex"; font-weight: 600; src: url("fonts/ibm-plex-sans-latin-ext-600-normal.woff2") format("woff2"); unicode-range: U+20B9; }
+
+:root {
+  color-scheme: light dark;
+  --bg: #eef5f4; --panel: #ffffff; --text: #102027; --dim: #4d6870; --line: #cfe0de;
+  --accent: #08756a; --long: #08756a; --short: #96610c; --bad: #b23c33;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #102027; --panel: #172b34; --text: #e8eef0; --dim: #93a9b1; --line: #2b434d;
+    --accent: #4fc3b5; --long: #4fc3b5; --short: #e5a84b; --bad: #e5736a;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 "Plex", system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+header { padding: 16px max(32px, calc((100% - 960px) / 2 + 32px)); background: var(--panel); border-bottom: 1px solid var(--line); }
+h1 { margin: 0; font-size: 18px; font-weight: 600; }
+main { max-width: 960px; margin: 0 auto; padding: 32px; }
+#msg { max-width: 960px; margin: 0 auto; padding: 0 32px; color: var(--dim); }
+
+button, input, select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px; }
+button { cursor: pointer; font-weight: 500; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

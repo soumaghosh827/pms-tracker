@@ -1,6 +1,7 @@
 """The window. Run from the repo folder: python -m pmsgains.app"""
 import datetime as dt
 import functools
+import sys
 from pathlib import Path
 
 from pmsgains.core.quarters import fy_quarters
@@ -11,6 +12,7 @@ from pmsgains.setup_panel import PANEL, SetupApi
 from pmsgains.store import Store
 
 DATA = Path(__file__).resolve().parents[1] / "data"  # private, never committed
+UI = Path(__file__).resolve().parent / "ui"
 TYPES = {"statement": "PDF files (*.pdf)", "appraisal": "PDF files (*.pdf)",
          "start_appraisal": "PDF files (*.pdf)", "workbook": "Excel files (*.xlsx;*.xlsm)"}
 
@@ -172,10 +174,16 @@ class Api(SetupApi, NamesApi, SecuritiesApi):
         return reply
 
 
+def window_args(argv: list[str]) -> dict:
+    """What the window shows: the new screens with --new, else the old page."""
+    return {"url": str(UI / "index.html")} if "--new" in argv else {"html": PAGE}
+
+
 def main():
     import webview
 
-    webview.create_window("PMS Gains", html=PAGE, js_api=Api(Store(DATA)), width=1100, height=850)
+    webview.create_window("PMS Gains", js_api=Api(Store(DATA)), width=1100, height=850,
+                          **window_args(sys.argv[1:]))
     webview.start()
 
 
