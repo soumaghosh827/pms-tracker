@@ -21,3 +21,14 @@ def test_join_separate_and_undo(tmp_path):
     assert register.find("Abc") != register.find("Xyz")
     assert [s["names"] for s in api.securities_list("1")["securities"]] == [["Abc"], ["Xyz"]]
     assert "error" in api.change_name("1", "separate", "S001", "Xyz")
+
+
+def test_only_the_latest_change_can_be_undone(tmp_path):
+    store = Store(tmp_path)
+    api = app.Api(store)
+    api.save_names("1", {"Abc": "new", "Xyz": "new"})
+    api.change_name("1", "join", "S001", "S002")
+    assert "error" in api.undo_names()
+    api.save_names("1", {"Later": "new"})
+    assert "error" in api.undo_change()
+    assert store.load_register(1).find("Later")

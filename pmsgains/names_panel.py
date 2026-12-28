@@ -94,6 +94,7 @@ class NamesApi:
                     register.add(name, target)
             self._store.save_register(int(pms), register)
             self._undo = (int(pms), before)
+            self._before = None  # only the latest change can be undone
             return {"message": "Names saved."}
         return _safe(go)
 

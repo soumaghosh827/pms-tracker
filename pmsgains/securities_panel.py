@@ -91,6 +91,7 @@ class SecuritiesApi:
                 typed = db.execute("SELECT security, id FROM actions WHERE pms = ?", (p,)).fetchall()
             self._apply(p, after, [(a, i) for sid, i in typed if action == "join" and sid == b])
             self._before = (p, [list(r) for r in rows], typed)
+            self._undo = None  # only the latest change can be undone
             return {"message": "Saved. Run the listed quarters again."}
         return _safe(go)
 
