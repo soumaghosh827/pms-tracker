@@ -73,6 +73,7 @@ The rules behind the calculations. It replaces Rule Book v1.2 and the online rul
 | Compare realised, notional and reversal with the workbook for an agreed quarter. (K5) | Stated |
 | A quarter run passes only when closing quantities match the appraisal. Without an appraisal it is marked not checked. | Stated. In the quarter runner. |
 | In the app, an unknown security name stops the run until it is confirmed on screen. Nothing is preselected. | Stated. In code |
+| A wrong name is fixed on the Securities screen: join two securities or separate a spelling, then run the listed quarters again. Only the latest name change can be undone, until the app is closed. | Stated. In code |
 | At workbook setup, a missing cost is asked for only if some of those shares are still held. The typed cost and its source are saved with the lot. | Stated. In code |
 | The same inputs always give the same output. (K6) | Stated |
 
@@ -134,6 +135,7 @@ Each setting should be held per PMS with an effective-from date. A new option th
 | 24 Dec 2026 | The quarter runner skips the blank row left for a fully sold security. 31 Mar 2026 appraisal received; its rates match the workbook. |
 | 24 Dec 2026 | Added the appraisal match rule for a quarter run. |
 | 24 Dec 2026 | Added the app rules for name confirmation and typed splits and bonuses. |
+| 28 Dec 2026 | Added the app rule for correcting a wrong name. |
 
 ## Code defaults
 

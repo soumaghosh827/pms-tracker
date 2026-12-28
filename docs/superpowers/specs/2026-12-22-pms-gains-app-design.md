@@ -62,7 +62,7 @@ A layout the reader cannot handle falls back to typed or template entry.
 | `backend/extractor.py` | Called directly by the app; also used by the Electron extractor app |
 | Holding workbook reader | Unifi only, fixed columns. The design above is not built |
 | Store | Built: files, names, closing lots, typed splits and bonuses, per PMS |
-| App window | Proof of concept: setup, quarter run, name confirmation, split and bonus entry, review page. Interface to be rebuilt |
+| App window | Proof of concept: setup, quarter run, name confirmation and correction, split and bonus entry, review page. Interface to be rebuilt |
 | Excel export, combined view | Not built |
 
 ## Build order
@@ -77,7 +77,6 @@ Fill a copy of the Holding Statement workbook used as a template. Preferred rout
 
 ## Open
 - The app does not yet read bonus rows from the workbook: they are typed or added by CSV.
-- A wrongly confirmed name cannot be corrected in the app.
 - Is `backend/extractor_2.py` obsolete?
 - Column names and transaction types for the other PMS.
 - Test the reader on a second PMS workbook.
