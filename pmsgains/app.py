@@ -99,6 +99,10 @@ class Api(SetupApi, NamesApi, SecuritiesApi):
     def __init__(self, store: Store):  # names start with _ so the page cannot reach them
         self._store = store
         self._picked: dict[str, str] = {}
+        self._stages: list[str] = []
+
+    def stages(self):
+        return list(self._stages)
 
     def pms_list(self):
         return self._store.pms_list()
@@ -186,9 +190,12 @@ class Api(SetupApi, NamesApi, SecuritiesApi):
     def run(self, pms, fy, quarter, password):
         if not pms or "statement" not in self._picked or "appraisal" not in self._picked:
             return {"error": "Choose a PMS and both PDFs."}
+        self._stages = []
         result = flow.run(self._store, int(pms), int(fy), int(quarter), self._picked["statement"],
-                          self._picked["appraisal"], self._picked.get("actions"), password or None)
-        reply = {"message": result.message, "warnings": list(result.warnings), "page": None}
+                          self._picked["appraisal"], self._picked.get("actions"), password or None,
+                          progress=self._stages.append)
+        reply = {"message": result.message, "warnings": list(result.warnings), "page": None,
+                 "passed": result.status == "passed", "checks": list(getattr(result.report, "checks", ()))}
         if result.names:  # the panel replaces the review page, which only has command-line steps
             reply["message"] = f"{len(result.names)} names need confirming."
             reply["choices"] = flow.name_choices(self._store, int(pms), result.names)

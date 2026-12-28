@@ -114,7 +114,7 @@ async function addScreen(box) {
         const reply = await pywebview.api.pick(kind);
         if (reply.error) say(reply.error);
         if (reply.name) chosen.files[kind] = reply.name;
-        if (reply.name) result.replaceChildren(); // old results belong to the old file
+        if (reply.name) { result.replaceChildren(); progress.replaceChildren(); } // old results belong to the old file
         button.textContent = text();
       });
       ready();
@@ -124,10 +124,35 @@ async function addScreen(box) {
 
   const password = el("input", { type: "password" });
   const result = el("div");
+  const progress = el("div");
   run.onclick = () => busy(async () => {
     result.replaceChildren();
     say("Running. This can take a while.");
-    const reply = await pywebview.api.run(state.pms, chosen.fy, chosen.q, password.value);
+    progress.replaceChildren();
+    const line = (mark, text, className = "") => el("p", { className, textContent: `${mark} ${text}` });
+    const draw = (stages, done) => progress.replaceChildren(
+      ...stages.map((name, i) => line(done || i < stages.length - 1 ? "✓" : "•", name)));
+    let running = true, reply;
+    const timer = setInterval(async () => {
+      const stages = await pywebview.api.stages();
+      if (running) draw(stages, false); // a late answer never overwrites the final list
+    }, 300);
+    try {
+      reply = await pywebview.api.run(state.pms, chosen.fy, chosen.q, password.value);
+    } finally {
+      running = false;
+      clearInterval(timer);
+    }
+    draw(await pywebview.api.stages(), reply.passed);
+    // Names are settled before any check runs, so a run with check results has passed that one.
+    const checks = reply.checks?.length ? [["every security name is confirmed", 0], ...reply.checks] : [];
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+    for (const [label, n] of checks) {
+      progress.append(line(n ? "✗" : "✓", `${label[0].toUpperCase()}${label.slice(1)}: ${n || "none"}`, n ? "warn" : ""));
+      if (!still) await pause(200);
+    }
+    if (checks.length) await pause(1200); // time to read them before the results open
     say(reply.error || reply.message);
     result.append(...(reply.warnings || []).map((text) => el("p", { textContent: text })));
     if (reply.choices) {
@@ -163,6 +188,7 @@ async function addScreen(box) {
     drop("appraisal", `Appraisal PDF dated ${fileDates().end}`),
     el("label", { className: "password" }, "PDF password, if any", password),
     run,
+    progress,
     await actionsCard(() => result.replaceChildren()));
   const showForm = () => { form.hidden = false; title.textContent = heading; };
 

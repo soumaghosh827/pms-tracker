@@ -213,12 +213,12 @@ def mark_stale(store: Store, pms: int, since: dt.date | None = None) -> None:
 
 
 def run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal_pdf, actions=None,
-        password=None) -> Outcome:
+        password=None, progress=lambda stage: None) -> Outcome:
     """Run one quarter and save how it ended. A run that crashes leaves no status."""
     end = fy_quarters(fy)[quarter - 1].end
     path = _status_file(store, pms, end)
     path.unlink(missing_ok=True)  # an old pass is never shown for a new attempt
-    result = _run(store, pms, fy, quarter, statement_pdf, appraisal_pdf, actions, password)
+    result = _run(store, pms, fy, quarter, statement_pdf, appraisal_pdf, actions, password, progress)
     passed, figures = result.status == "passed", None
     if passed:
         figures = {name: getattr(result.report, name, None)
@@ -257,7 +257,8 @@ def add_rate(store: Store, pms: int, security: str, day: str, rate, source: str)
     mark_stale(store, pms, dt.date.fromisoformat(day))
 
 
-def _run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal_pdf, actions, password) -> Outcome:
+def _run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal_pdf, actions, password,
+         progress) -> Outcome:
     q = fy_quarters(fy)[quarter - 1]
     out = store.folder / "runs" / str(pms) / q.end.isoformat()
     out.mkdir(parents=True, exist_ok=True)
@@ -286,11 +287,13 @@ def _run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal
 
     sheets, warnings = {}, []
     for kind, pdf in (("statement", statement_pdf), ("appraisal", appraisal_pdf)):
+        progress("Transaction PDF" if kind == "statement" else "Appraisal PDF")
         kept = store.add_file(pms, kind, q.end, pdf)
         sheets[kind], others = extract(kept, out / kind, password)
         if kind == "statement" and others:
             warnings.append(f"Statement has other table layouts, not read as trades: {', '.join(others)}")
 
+    progress("Calculation and checks")
     try:
         if actions:
             actions = store.add_file(pms, "actions", q.end, actions)
@@ -305,6 +308,7 @@ def _run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal
     if report.status != "passed":
         return Outcome("failed", "Checks failed. See the review page.", review, tuple(warnings), report)
 
+    progress("Saving results")
     store.save_closing(pms, q.end, out / f"closing_{f'{q.end:%d%b%y}'.lower()}.csv")
     prices = out / f"rates_{q.end.isoformat()}.csv"
     with open(prices, "w", newline="", encoding="utf-8") as f:
