@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
 
 from pmsgains.core.quarters import fy_quarters
+from pmsgains.core.rules import is_long
 from pmsgains.ledger.appraisal import is_cash, read_appraisal
 from pmsgains.ledger.register import Register
 from pmsgains.service.extract import extract
@@ -63,6 +65,15 @@ def add_entry(store: Store, pms: int, fy: int, quarter: int, security, kind, day
     if any((e["security"], e["type"], e["date"]) == (security, kind, day) for e in store.entries(pms, q.end)):
         raise ValueError("that entry is already there")
     store.add_entry(pms, q.end, security, kind, dt.date.fromisoformat(day), number)
+    mark_stale(store, pms, q.end)
+
+
+def remove_entry(store: Store, pms: int, entry: int) -> None:
+    with store._db() as db:
+        found = db.execute("SELECT quarter_end FROM actions WHERE pms = ? AND id = ?", (pms, entry)).fetchone()
+    store.remove_entry(pms, entry)
+    if found:
+        mark_stale(store, pms, dt.date.fromisoformat(found[0]))
 
 
 def merge_actions(store: Store, pms: int, end: dt.date, picked, register: Register, out: Path):
@@ -98,8 +109,155 @@ def confirm_names(store: Store, pms: int, answers: dict) -> None:
     store.save_register(pms, register)
 
 
+def _status_file(store: Store, pms: int, end: dt.date) -> Path:
+    return store.folder / "runs" / str(pms) / end.isoformat() / "status.json"
+
+
+def saved(store: Store, pms: int, end: dt.date) -> dict | None:
+    """The last run of this quarter, or None. An unreadable file counts as not run."""
+    try:
+        return json.loads(_status_file(store, pms, end).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _trail(store: Store, pms: int, end: dt.date, quarter: int) -> list[dict]:
+    """Every lot used by a sale, only for a current pass."""
+    run = saved(store, pms, end)
+    path = _status_file(store, pms, end).parent / f"q{quarter}_trail.csv"
+    if not run or run["stale"] or run["status"] != "passed" or not path.is_file():
+        return []
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def trace(store: Store, pms: int, fy: int, quarter: int, security: str) -> dict:
+    """One security's sales, each with the lots it used in the order they were used."""
+    sales = {}
+    for r in _trail(store, pms, fy_quarters(fy)[quarter - 1].end, quarter):
+        if r["security"] != security:
+            continue
+        sale = sales.setdefault((r["sale_date"], r["sale_source"], r["sale_rate"]), {
+            "date": r["sale_date"], "rate": float(r["sale_rate"]), "source": r["sale_source"], "lots": []})
+        sale["lots"].append({"bought": r["purchase_date"], "quantity": float(r["quantity"]),
+                             "cost": float(r["cost_per_unit"]), "source": r["buy_source"],
+                             "gain": float(r["gain"]), "long": r["term"] == "LTCG",
+                             "held": float(r["held"]) if r.get("held") else None,
+                             "total": float(r["total_held"]) if r.get("total_held") else None})
+    return {"sales": list(sales.values())}
+
+
+def results(store: Store, pms: int, fy: int, quarter: int) -> dict:
+    """The last run of a quarter, its gains by security and its evidence page."""
+    end = fy_quarters(fy)[quarter - 1].end
+    run = saved(store, pms, end)
+    rows, page = [], None
+    if run:
+        folder = _status_file(store, pms, end).parent
+        summary = folder / f"q{quarter}_summary.csv"
+        if run["status"] != "stopped" and summary.is_file():
+            number = lambda text: float(text) if text else None  # a missing value is never zero
+            with open(summary, newline="", encoding="utf-8") as f:
+                rows = [{"security": r["security"], "ltcg": number(r["ltcg"]), "stcg": number(r["stcg"]),
+                         "notional": number(r["notional_closing"])} for r in csv.DictReader(f)]
+        review = folder / f"q{quarter}_review.html"
+        if review.is_file():
+            page = review.read_text(encoding="utf-8")
+    sold = sorted({r["security"] for r in _trail(store, pms, end, quarter)}, key=str.lower)
+    missing, listed = [], _status_file(store, pms, end).parent / f"q{quarter}_missing_rates.csv"
+    if run and run["status"] == "failed" and listed.is_file():
+        typed, saved_prices = _typed_rates(store, pms), set()
+        if typed.is_file():
+            with open(typed, newline="", encoding="utf-8") as f:
+                saved_prices = {(r["security"], r["rate_date"]) for r in csv.DictReader(f)}
+        with open(listed, newline="", encoding="utf-8") as f:
+            missing = [{"security": r["security"], "day": r["rate_date"]} for r in csv.DictReader(f)
+                       if (r["security"], r["rate_date"]) not in saved_prices]
+    return {"run": run, "rows": rows, "page": page, "sold": sold, "missing": missing}
+
+
+def pms_view(store: Store, pms: int) -> dict:
+    """Quarters with a current pass, and the shares held at the end of the latest one."""
+    history = []
+    for path in sorted((store.folder / "runs" / str(pms)).glob("*/status.json")):
+        end = dt.date.fromisoformat(path.parent.name)
+        run = saved(store, pms, end)
+        if not run or run["stale"] or run["status"] != "passed":
+            continue
+        f = run["figures"]
+        realised = None if None in (f["ltcg"], f["stcg"]) else f["ltcg"] + f["stcg"]
+        history.append({"fy": end.year - (end.month <= 3), "quarter": (end.month // 3 + 2) % 4 + 1,
+                        "end": end.isoformat(), "realised": realised, "notional": f["notional_end"]})
+    held = {}
+    if history:
+        end = dt.date.fromisoformat(history[-1]["end"])
+        with store._db() as db:
+            lots = db.execute("SELECT security, purchase_date, quantity FROM lots WHERE pms = ? AND quarter_end = ?",
+                              (pms, end.isoformat())).fetchall()
+        for name, bought, quantity in lots:
+            if bought and quantity and float(quantity) > 0.001:
+                row = held.setdefault(name, [name, 0.0, 0.0])
+                row[1] += float(quantity)
+                if is_long(dt.date.fromisoformat(bought), end):  # if sold on that date
+                    row[2] += float(quantity)
+    return {"history": history, "held": sorted(held.values(), key=lambda r: r[0].lower())}
+
+
+def mark_stale(store: Store, pms: int, since: dt.date | None = None) -> None:
+    """Something changed after these runs: they must be run again."""
+    for path in (store.folder / "runs" / str(pms)).glob("*/status.json"):
+        end = dt.date.fromisoformat(path.parent.name)
+        found = saved(store, pms, end)
+        if found and (since is None or end >= since):
+            path.write_text(json.dumps({**found, "stale": True}), encoding="utf-8")
+
+
 def run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal_pdf, actions=None,
         password=None) -> Outcome:
+    """Run one quarter and save how it ended. A run that crashes leaves no status."""
+    end = fy_quarters(fy)[quarter - 1].end
+    path = _status_file(store, pms, end)
+    path.unlink(missing_ok=True)  # an old pass is never shown for a new attempt
+    result = _run(store, pms, fy, quarter, statement_pdf, appraisal_pdf, actions, password)
+    passed, figures = result.status == "passed", None
+    if passed:
+        figures = {name: getattr(result.report, name, None)
+                   for name in ("ltcg", "stcg", "notional_end", "movement", "reversal")}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({
+        "status": result.status, "message": result.message, "stale": False, "names": len(result.names), "warnings": result.warnings,
+        "ran_at": dt.datetime.now().isoformat(timespec="seconds"), "figures": figures,
+        "checks": getattr(result.report, "checks", ())}), encoding="utf-8")
+    if passed:  # later quarters started from the lots this run has just replaced
+        mark_stale(store, pms, end + dt.timedelta(1))
+    return result
+
+
+def _typed_rates(store: Store, pms: int) -> Path:
+    return store.folder / "typed_rates" / f"{pms}.csv"
+
+
+def add_rate(store: Store, pms: int, security: str, day: str, rate, source: str) -> None:
+    """Keep a rate typed by the user, with where it came from. Typing it again replaces it."""
+    value, source = float(rate), source.strip()
+    if not (math.isfinite(value) and value > 0):
+        raise ValueError("Type a price above zero.")
+    if not source:
+        raise ValueError("Say where the price came from.")
+    path = _typed_rates(store, pms)
+    rows = []
+    if path.is_file():
+        with open(path, newline="", encoding="utf-8") as f:
+            rows = [r for r in list(csv.reader(f))[1:] if r[:2] != [security, day]]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["security", "rate_date", "rate", "source"])
+        w.writerows([*rows, [security, day, value, source]])
+    mark_stale(store, pms, dt.date.fromisoformat(day))
+
+
+def _run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal_pdf, actions, password) -> Outcome:
     q = fy_quarters(fy)[quarter - 1]
     out = store.folder / "runs" / str(pms) / q.end.isoformat()
     out.mkdir(parents=True, exist_ok=True)
@@ -121,6 +279,10 @@ def run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal_
         if found is None:
             return Outcome("stopped", f"No rates stored for {day:%d %b %Y}.", None)
         rates.append(str(found))
+
+    typed = _typed_rates(store, pms)
+    if typed.is_file():
+        rates.append(str(typed))
 
     sheets, warnings = {}, []
     for kind, pdf in (("statement", statement_pdf), ("appraisal", appraisal_pdf)):

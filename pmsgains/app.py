@@ -149,8 +149,31 @@ class Api(SetupApi, NamesApi, SecuritiesApi):
 
     @safe
     def remove_entry(self, pms, entry):
-        self._store.remove_entry(int(pms), int(entry))
+        flow.remove_entry(self._store, int(pms), int(entry))
         return {"message": "Removed. Run the quarter to apply the change."}
+
+    @safe
+    def add_rate(self, pms, security, day, rate, source):
+        flow.add_rate(self._store, int(pms), security, day, rate, source)
+        return {"message": "Price saved."}
+
+    @safe
+    def quarter_status(self, fy, quarter):
+        """{PMS ID: last run of this quarter, or None}."""
+        end = fy_quarters(int(fy))[int(quarter) - 1].end
+        return {pms: flow.saved(self._store, pms, end) for pms, _ in self._store.pms_list()}
+
+    @safe
+    def results(self, pms, fy, quarter):
+        return flow.results(self._store, int(pms), int(fy), int(quarter))
+
+    @safe
+    def pms_view(self, pms):
+        return flow.pms_view(self._store, int(pms))
+
+    @safe
+    def trace(self, pms, fy, quarter, security):
+        return flow.trace(self._store, int(pms), int(fy), int(quarter), security)
 
     @safe
     def confirm_names(self, pms, answers):

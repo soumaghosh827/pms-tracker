@@ -4,6 +4,9 @@
 function setupScreen(box) {
   let answers = {}, fixes = {}, mapping = null;
   const files = {};
+  const LABELS = { sec: "Security", open_date: "Opening date", open_qty: "Opening quantity", open_cost: "Opening cost",
+    buy_date: "Buy date", buy_qty: "Buy quantity", buy_amt: "Buy amount", sale_date: "Sale date", sale_qty: "Sale quantity" };
+  let known = {}; // security ID -> name, from the last check
   const table = el("div"), report = el("div"), cols = el("div");
 
   const forget = () => { answers = {}; fixes = {}; report.replaceChildren(); say(""); };
@@ -51,10 +54,10 @@ function setupScreen(box) {
     if (reply.error) return say(plain(reply.error));
     mapping = reply.mapping;
     const rows = Object.entries(mapping).map(([field, at]) => {
-      const pick = el("select", { name: field, ariaLabel: field, onchange: forget },
+      const pick = el("select", { name: field, ariaLabel: LABELS[field] || field, onchange: forget },
         new Option("Choose", ""), ...reply.columns.map((c, i) => new Option(c, i)));
       pick.value = at ?? "";
-      return el("tr", {}, el("td", { textContent: field.replaceAll("_", " ") }), el("td", {}, pick));
+      return el("tr", {}, el("td", { textContent: LABELS[field] || field }), el("td", {}, pick));
     });
     cols.replaceChildren(el("table", {},
       el("tr", {}, el("th", { textContent: "The app needs" }), el("th", { textContent: "Column found" })), ...rows));
@@ -97,6 +100,7 @@ function setupScreen(box) {
       const r = await pywebview.api.check(...args());
       if (r.error) return say(plain(r.error));
       say(r.message);
+      known = Object.fromEntries(r.securities);
       const save = el("button", { type: "button", className: "main", textContent: "Save setup" });
       save.onclick = async () => {
         let saved = false;
@@ -113,7 +117,7 @@ function setupScreen(box) {
       };
       report.replaceChildren(
         ...Object.entries(fixes).map(([row, [cost, from]]) => undoable(`Row ${row}: you entered cost ${cost} (${from})`, () => delete fixes[row])),
-        ...Object.entries(answers).map(([name, a]) => undoable(`${name}: you chose ${a === "new" ? "New security" : a}`, () => delete answers[name])),
+        ...Object.entries(answers).map(([name, a]) => undoable(`${name}: you chose ${a === "new" ? "New security" : known[a] || a}`, () => delete answers[name])),
         ...r.missing.map(costCard),
         ...r.unknown.map((name) => nameCard(name, r.securities)),
         ...r.sold.map((row) => line(`Row ${row}: no cost, but those shares are all sold. Not needed for setup.`)),

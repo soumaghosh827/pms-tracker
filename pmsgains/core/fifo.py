@@ -92,6 +92,7 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                     book.append(Lot(sec, t.date, t.quantity, cost_net(t) / t.quantity, source=t.source))
                     continue
                 price, need = proceeds_net(t) / t.quantity, t.quantity
+                total = sum(l.remaining for l in book)
                 # Buys arrive in date order and opening lots are older, so the book stays FIFO.
                 for l in book:
                     if need <= EPS:
@@ -115,7 +116,7 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                                 reversal += line_reversal
                     lines.append(RealisedLine(sec, q.label, l.purchase_date, t.date, take, l.unit_cost, price,
                                               gain, "LTCG" if long_term else "STCG", line_reversal,
-                                              l.source, t.source))
+                                              l.source, t.source, held=l.remaining, total_held=total))
                     l.remaining -= take
                     need -= take
                 if need > EPS:

@@ -6,6 +6,7 @@ from pmsgains.core.quarters import fy_quarters
 from pmsgains.ledger.appraisal import read_appraisal
 from pmsgains.ledger.mapper import load
 from pmsgains.ledger.register import Register
+from pmsgains.service import flow
 from pmsgains.setup_panel import _safe
 
 NAMES = """<script>
@@ -104,6 +105,7 @@ class NamesApi:
                 raise ValueError("nothing to undo since the app was opened")
             pms, rows = self._undo
             self._store.save_register(pms, Register(rows))
+            flow.mark_stale(self._store, pms)
             self._undo = None
             return {"message": "Last name save undone. Run again."}
         return _safe(go)

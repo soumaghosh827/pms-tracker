@@ -19,3 +19,4 @@ codebase.md
 only_code*.md
 structure.txt
 data/
+*.diff

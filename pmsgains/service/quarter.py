@@ -394,10 +394,12 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
             l.source] for l in closing])
     write(os.path.join(a.out, f"q{a.quarter}_trail.csv"),
           ["security", "sale_date", "quantity", "sale_rate", "sale_source", "purchase_date", "cost_per_unit",
-           "buy_source", "gain", "term", "reversal"],
+           "buy_source", "gain", "term", "reversal", "held", "total_held"],
           [[names[x.security], x.sale_date, x.quantity, x.proceeds_per_unit, x.sale_source, x.purchase_date,
             x.cost_per_unit, x.buy_source, round(x.gain, 2), x.term,
-            None if x.reversal is None else round(x.reversal, 2)] for x in res.realised])
+            None if x.reversal is None else round(x.reversal, 2), x.held, x.total_held] for x in res.realised])
+    write(os.path.join(a.out, f"q{a.quarter}_missing_rates.csv"), ["security", "rate_date"],
+          sorted([names[s], d] for s, d in res.rates_needed if s not in held and (s, d) not in rates))
     write(os.path.join(a.out, f"q{a.quarter}_checks.csv"), ["security", "issue", "row"],
           [[names[t.security], "dated outside the quarter", t.source_row] for t in outside]
           + [[names[t.security], "amount far from quantity x price", t.source_row] for t in odd]

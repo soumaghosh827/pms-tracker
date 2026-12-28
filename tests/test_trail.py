@@ -14,6 +14,8 @@ def test_each_lot_used_shows_both_sources(tmp_path, capsys):
     old, new = trail(tmp_path)
     assert (old["quantity"], old["gain"], new["quantity"], new["gain"]) == ("10.0", "500.0", "2.0", "40.0")
     assert old["buy_source"] == "open.csv row 2"
+    assert float(old["held"]) == 10 and float(new["held"]) >= 2
+    assert float(old["total_held"]) == float(new["total_held"]) >= 12
     assert new["buy_source"].endswith("s.xlsx row 2")
     assert old["sale_source"].endswith("s.xlsx row 3")
 

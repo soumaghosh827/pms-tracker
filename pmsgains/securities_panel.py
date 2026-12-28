@@ -1,5 +1,6 @@
 """See every security, and fix a wrongly confirmed name: join two securities or separate a spelling."""
 from pmsgains.ledger.register import Register, key
+from pmsgains.service import flow
 from pmsgains.setup_panel import _safe
 
 SECURITIES = """<script>
@@ -110,3 +111,4 @@ class SecuritiesApi:
             db.executemany("UPDATE actions SET security = ? WHERE id = ?", typed)
             db.execute("DELETE FROM names WHERE pms = ?", (pms,))
             db.executemany("INSERT INTO names VALUES (?, ?, ?, ?)", [(pms, *r) for r in rows])
+        flow.mark_stale(self._store, pms)

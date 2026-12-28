@@ -64,6 +64,8 @@ def test_missing_rate_fails_the_run(tmp_path, capsys):
     code, out = run(tmp_path, capsys, [BUY], rates=("2026-09-30,140",))
     assert code == 1
     assert "securities missing a rate: 1" in out
+    listed = (tmp_path / "out" / "q3_missing_rates.csv").read_text(encoding="utf-8")
+    assert "Abc,2026-12-31" in listed and "2026-09-30" not in listed
 
 
 def test_sold_out_row_is_skipped(tmp_path, capsys):

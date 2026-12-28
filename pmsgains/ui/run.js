@@ -13,18 +13,96 @@ const chosen = {
 
 const quarterTitle = () => `${QUARTERS[chosen.q - 1]} ${Number(chosen.fy) + (Number(chosen.q) === 4 ? 1 : 0)}`;
 
+// One list of quarters, newest first: this financial year back through the two before it.
 function quarterPicker() {
-  const year = el("input", { type: "number", value: chosen.fy });
-  year.onchange = () => { chosen.fy = year.value; show(homeScreen); };
-  const quarter = el("select", {}, ...QUARTERS.map((label, i) => el("option", { value: i + 1, textContent: label })));
-  quarter.value = chosen.q;
-  quarter.onchange = () => { chosen.q = quarter.value; show(homeScreen); };
-  return el("div", { className: "period" },
-    el("label", {}, "Financial year starting ", year),
-    el("label", {}, "Quarter ", quarter));
+  const now = new Date();
+  const thisFy = now.getFullYear() - (now.getMonth() < 3 ? 1 : 0);
+  const options = [];
+  for (let fy = thisFy; fy >= thisFy - 2; fy--) {
+    for (let q = 4; q >= 1; q--) {
+      if (new Date(fy, q * 3, 1) > now) continue; // not started yet
+      options.push(new Option(`${QUARTERS[q - 1]} ${fy + (q === 4 ? 1 : 0)}`, `${fy}:${q}`));
+    }
+  }
+  const pick = el("select", { ariaLabel: "Quarter" }, ...options);
+  pick.value = `${chosen.fy}:${chosen.q}`;
+  pick.onchange = async () => {
+    [chosen.fy, chosen.q] = pick.value.split(":").map(Number);
+    await show(homeScreen);
+    view.querySelector("select").focus();
+  };
+  return pick;
 }
 
-function addScreen(box) {
+// The day as people read it, without time-zone shifts.
+const showDay = (iso) => new Date(`${iso}T00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+// Splits and bonuses typed for this PMS and quarter. They apply on the next run.
+async function actionsCard(changed) {
+  const pms = state.pms, fy = chosen.fy, q = Number(chosen.q);
+  const year = fy + (q === 4 ? 1 : 0);
+  const month = [4, 7, 10, 1][q - 1];
+  const pad = (n) => String(n).padStart(2, "0");
+
+  const security = el("select", {}, new Option("Choose", ""));
+  const kind = el("select", {}, new Option("Bonus", "bonus"), new Option("Split", "split"));
+  const day = el("input", { type: "date", min: `${year}-${pad(month)}-01`,
+    max: `${year}-${pad(month + 2)}-${month === 4 || month === 7 ? 30 : 31}` });
+  const value = el("input", { type: "number", min: 0, step: "any" });
+  const valueText = el("span", { textContent: "Shares received" });
+  kind.onchange = () => { valueText.textContent = kind.value === "bonus" ? "Shares received" : "New shares per old"; };
+  const list = el("div");
+
+  const load = async () => {
+    const reply = await pywebview.api.entries(pms, fy, q);
+    if (reply.error) return say(plain(reply.error));
+    const names = Object.fromEntries(reply.securities);
+    if (security.options.length === 1) security.append(...reply.securities.map(([id, n]) => new Option(n, id)));
+    list.replaceChildren(...reply.entries.map((e) => el("div", { className: "row" },
+      el("span", { textContent: `${names[e.security]}: ${e.type === "bonus"
+        ? `bonus of ${e.value} shares` : `split, ${e.value} new shares per old`}, ${showDay(e.date)}` }),
+      el("button", { type: "button", textContent: "Remove",
+        ariaLabel: `Remove ${e.type} of ${names[e.security]}`,
+        onclick: () => change(() => pywebview.api.remove_entry(pms, e.id)) }))));
+  };
+
+  // A change makes the results on screen out of date, so they are cleared.
+  const change = (call, done) => busy(async () => {
+    const reply = await call();
+    if (reply.error) {
+      const text = plain(reply.error);
+      return say(`${text[0].toUpperCase()}${text.slice(1)}.`);
+    }
+    changed();
+    say(reply.message);
+    if (done) done();
+    await load();
+  });
+
+  const add = el("button", { textContent: "Add" });
+  const fields = el("form", { className: "period" },
+    el("label", {}, "Security", security), el("label", {}, "Type", kind),
+    el("label", {}, "Date", day), el("label", {}, valueText, value), add);
+  fields.onsubmit = (event) => {
+    event.preventDefault();
+    change(() => pywebview.api.add_entry(pms, fy, q, security.value, kind.value, day.value, value.value),
+      () => { value.value = ""; });
+  };
+
+  await load();
+  return el("div", { className: "card" }, el("strong", { textContent: "Splits and bonuses this quarter (if any)" }),
+    fields, list);
+}
+
+// Which statements belong to the chosen quarter.
+function fileDates() {
+  const q = Number(chosen.q), year = chosen.fy + (q === 4 ? 1 : 0), month = [4, 7, 10, 1][q - 1];
+  const iso = (m, d) => `${year}-${String(m).padStart(2, "0")}-${d}`;
+  const end = showDay(iso(month + 2, month === 4 || month === 7 ? 30 : 31));
+  return { from: showDay(iso(month, "01")), end };
+}
+
+async function addScreen(box) {
   const run = el("button", { type: "button", className: "main", textContent: "Run the quarter" });
   const ready = () => { run.disabled = !(chosen.files.statement && chosen.files.appraisal); };
 
@@ -48,13 +126,21 @@ function addScreen(box) {
   const result = el("div");
   run.onclick = () => busy(async () => {
     result.replaceChildren();
-    undo.hidden = state.undo !== state.pms;
     say("Running. This can take a while.");
     const reply = await pywebview.api.run(state.pms, chosen.fy, chosen.q, password.value);
     say(reply.error || reply.message);
     result.append(...(reply.warnings || []).map((text) => el("p", { textContent: text })));
-    if (reply.choices) await askNames(reply.choices, result, () => run.onclick());
-    if (reply.page) result.append(el("iframe", { title: "Review of this run", srcdoc: reply.page }));
+    if (reply.choices) {
+      form.hidden = true; // names get the whole screen
+      title.textContent = `Confirm ${reply.choices.names.length} new names`;
+      await askNames(reply.choices, result, () => { showForm(); run.onclick(); });
+      say("");
+      title.focus();
+    }
+    if (reply.page && !reply.choices) {
+      await show(resultsScreen);
+      say(reply.message);
+    }
   });
   ready();
 
@@ -66,17 +152,25 @@ function addScreen(box) {
       state.undo = null;
       undo.hidden = true;
       result.replaceChildren();
+      showForm();
     }
   });
 
-  box.append(
-    el("button", { type: "button", textContent: "Back to the quarter", onclick: () => show(homeScreen) }),
-    el("h1", { textContent: `Add ${state.name}’s statements` }),
-    el("p", { className: "dim", textContent: quarterTitle() }),
-    drop("statement", "Transaction PDF"),
-    drop("appraisal", "Appraisal PDF"),
+  const heading = `Add ${state.name}’s statements`;
+  const title = el("h1", { textContent: heading, tabIndex: -1 });
+  const form = el("div", {},
+    drop("statement", `Transaction PDF, ${fileDates().from} to ${fileDates().end}`),
+    drop("appraisal", `Appraisal PDF dated ${fileDates().end}`),
     el("label", { className: "password" }, "PDF password, if any", password),
     run,
+    await actionsCard(() => result.replaceChildren()));
+  const showForm = () => { form.hidden = false; title.textContent = heading; };
+
+  box.append(
+    el("button", { type: "button", textContent: "Back to the quarter", onclick: () => show(homeScreen) }),
+    title,
+    el("p", { className: "dim", textContent: `${state.name}, ${quarterTitle()}` }),
+    form,
     undo,
     result);
 }

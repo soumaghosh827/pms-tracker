@@ -74,6 +74,8 @@ class RealisedLine:
     reversal: float | None
     buy_source: str = ""
     sale_source: str = ""
+    held: float = 0.0  # shares left in the lot just before this sale
+    total_held: float = 0.0  # shares left in all lots of the security just before this sale
 
 
 @dataclass(frozen=True)
