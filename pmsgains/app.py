@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pmsgains.core.quarters import fy_quarters
 from pmsgains.names_panel import NAMES, NamesApi
+from pmsgains.securities_panel import SECURITIES, SecuritiesApi
 from pmsgains.service import flow
 from pmsgains.setup_panel import PANEL, SetupApi
 from pmsgains.store import Store
@@ -78,7 +79,7 @@ async function run(){ const pms = $('pms').value; $('go').disabled=true; $('name
   const r = await api().run(pms, $('fy').value, $('q').value, $('password').value); say(r);
   if (r.page){ $('review').srcdoc=r.page; $('review').hidden=false } if (r.choices) askNames(pms, r.choices); $('go').disabled=false }
 window.addEventListener('pywebviewready', async () => { await refresh(); load() });
-</script>""" + PANEL + NAMES
+</script>""" + PANEL + NAMES + SECURITIES
 
 
 def safe(method):
@@ -92,7 +93,7 @@ def safe(method):
     return wrapper
 
 
-class Api(SetupApi, NamesApi):
+class Api(SetupApi, NamesApi, SecuritiesApi):
     def __init__(self, store: Store):  # names start with _ so the page cannot reach them
         self._store = store
         self._picked: dict[str, str] = {}
