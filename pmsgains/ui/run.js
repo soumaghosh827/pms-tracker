@@ -36,6 +36,7 @@ function addScreen(box) {
         const reply = await pywebview.api.pick(kind);
         if (reply.error) say(reply.error);
         if (reply.name) chosen.files[kind] = reply.name;
+        if (reply.name) result.replaceChildren(); // old results belong to the old file
         button.textContent = text();
       });
       ready();
@@ -47,17 +48,26 @@ function addScreen(box) {
   const result = el("div");
   run.onclick = () => busy(async () => {
     result.replaceChildren();
+    undo.hidden = state.undo !== state.pms;
     say("Running. This can take a while.");
     const reply = await pywebview.api.run(state.pms, chosen.fy, chosen.q, password.value);
     say(reply.error || reply.message);
     result.append(...(reply.warnings || []).map((text) => el("p", { textContent: text })));
-    if (reply.choices) {
-      result.append(el("p", { textContent: "Confirm these names on the old screen for now, then run again." }),
-        el("ul", {}, ...reply.choices.names.map((item) => el("li", { textContent: item.name }))));
-    }
+    if (reply.choices) await askNames(reply.choices, result, () => run.onclick());
     if (reply.page) result.append(el("iframe", { title: "Review of this run", srcdoc: reply.page }));
   });
   ready();
+
+  const undo = el("button", { type: "button", textContent: "Undo name save", hidden: state.undo !== state.pms });
+  undo.onclick = () => busy(async () => {
+    const reply = await pywebview.api.undo_names();
+    say(reply.error ? plain(reply.error) : reply.message);
+    if (!reply.error) {
+      state.undo = null;
+      undo.hidden = true;
+      result.replaceChildren();
+    }
+  });
 
   box.append(
     el("button", { type: "button", textContent: "Back to the quarter", onclick: () => show(homeScreen) }),
@@ -67,6 +77,7 @@ function addScreen(box) {
     drop("appraisal", "Appraisal PDF"),
     el("label", { className: "password" }, "PDF password, if any", password),
     run,
+    undo,
     result);
 }
 

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>PMS Gains prototype</title>
+<meta name="claude:search" content="Clickable prototype of a desktop app that works out capital gains from portfolio statements, using made-up data. Start screen, guided tour, quarter overview, run, results, an animated first-in-first-out trace, column check, name confirmation, missing rate and cost, and splits and bonuses.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&display=swap">
+<style>
+:root{--bg:#102027;--panel:#172b34;--text:#e8eef0;--dim:#93a9b1;--line:#2b434d;--accent:#4fc3b5;--long:#4fc3b5;--short:#e5a84b;--bad:#e5736a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){--accent:#08756a;--bg:#eef5f4;--panel:#fff;--text:#102027;--dim:#4d6870;--line:#cfe0de;--long:#08756a;--short:#96610c;--bad:#b23c33;color-scheme:light}}
+:root[data-theme=light]{--accent:#08756a;--bg:#eef5f4;--panel:#fff;--text:#102027;--dim:#4d6870;--line:#cfe0de;--long:#08756a;--short:#96610c;--bad:#b23c33;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,main{max-width:60rem;margin:auto;padding:14px 20px}
+header{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+header b{margin-right:auto;font-weight:500}
+.sample{border:1px dashed var(--short);color:var(--short);border-radius:4px;padding:2px 10px;font-size:13px}
+button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 14px;cursor:pointer;transition:border-color .18s}
+button:hover{border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.main{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:600}
+h1{font-weight:300;font-size:2rem;line-height:1.25;margin:8px 0 18px}
+.dim{color:var(--dim)}
+.screen{animation:in .22s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.start{text-align:center;padding:9vh 0}
+#stage{position:relative;height:200px;margin:28px 0 6px;cursor:pointer}
+#stage i{position:absolute;width:1.9%;height:14px;border-radius:2px;background:var(--dim);opacity:0;transition:background .5s}
+#stage s{position:absolute;left:40%;top:0;height:126px;border-left:1px dashed var(--dim);opacity:0;transition:opacity .6s}
+#stage hr{position:absolute;left:0;right:0;top:136px;border:0;border-top:1px solid var(--line)}
+.split{display:flex;height:16px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0 14px}
+.split i{width:0;background:var(--long);transition:width .9s cubic-bezier(.2,.8,.2,1)}.split i+i{background:var(--short)}
+.cols{display:flex;gap:28px;align-items:flex-end;height:130px;margin:8px 0}.cols div{text-align:center;font-size:13px}
+.cols i{display:block;width:44px;height:0;margin:0 auto 4px;background:var(--accent);border-radius:4px 4px 0 0;transition:height .8s cubic-bezier(.2,.8,.2,1)}
+.link{border:0;background:none;padding:0;text-decoration:underline;font-weight:500;text-align:left}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:16px 0}
+.row span:first-child{min-width:9rem;font-weight:500}.row span:nth-child(2){flex:1}
+.figs{display:flex;flex-wrap:wrap;gap:34px;margin:18px 0 26px}
+.figs div{color:var(--dim)}.figs strong{display:block;color:var(--text);font-size:1.9rem;font-weight:300}
+.wide{overflow-x:auto}table{width:100%;border-collapse:collapse}
+th,td{text-align:right;padding:9px 8px;border-bottom:1px solid var(--line);font-weight:400}
+th:first-child,td:first-child{text-align:left}th{color:var(--dim)}
+.click{cursor:pointer}.click:hover{background:var(--panel)}
+.lot{display:grid;grid-template-columns:9rem 1fr 8rem;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.qty{height:14px;background:var(--line);border-radius:3px;position:relative;overflow:hidden}
+.qty i{position:absolute;inset:0 auto 0 0;width:0;background:var(--c);transition:width .55s ease-in-out}
+.track{position:relative;height:34px}
+.track:before{content:"";position:absolute;left:36.1%;top:0;bottom:0;border-left:1px dashed var(--dim)}
+.track i{position:absolute;top:16px;height:2px;background:var(--c);width:0;transition:width .55s ease-out}
+.track b{position:absolute;top:12px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--c)}
+.gain{text-align:right;color:var(--c);opacity:0;transition:opacity .3s}
+.on .gain{opacity:1}
+.drop{display:block;width:100%;text-align:left;border-style:dashed;padding:22px;margin-bottom:12px}
+#tour{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(36rem,100%);background:var(--panel);border:1px solid var(--accent);border-radius:10px 10px 0 0;padding:14px 18px calc(14px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;align-items:center}
+#tour p{margin:0;flex:1}#tour[hidden]{display:none}
+main{padding-bottom:110px}
+@media(max-width:600px){.lot{grid-template-columns:1fr}.gain{text-align:left}}
+.key span{margin:0 10px;font-size:13px}.col{border:0;background:none;padding:4px 8px;font-size:13px}.col.sel{box-shadow:inset 0 -2px var(--accent)}
+.axis{display:grid;grid-template-columns:9rem 1fr 8rem;gap:16px;font-size:12px;color:var(--dim)}.axis div{position:relative;height:36px}.axis span span,.axis div span{position:absolute;bottom:0}.axis div span:nth-child(2){bottom:18px;transform:translateX(-30%);white-space:nowrap}
+.total{display:flex;justify-content:space-between;font-size:1.2rem}.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:12px 0;transition:border-color .25s}.card.ok{border-color:var(--accent)}
+.card select,.card input,.form select,.form input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 10px;margin:4px 8px 4px 0}
+.fit{height:8px;background:var(--line);border-radius:4px;margin:8px 0;overflow:hidden}.fit i{display:block;height:100%;background:var(--short);transition:width .5s cubic-bezier(.2,.8,.2,1),background .3s}.ok .fit i{background:var(--accent)}
+button{transition:border-color .18s,transform .12s}button:active{transform:scale(.97)}button:disabled{opacity:.45;cursor:default}
+@media(max-width:600px){.axis{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<header><b>PMS Gains</b><span class="sample" id="tag" hidden>Sample data: every name and figure is made up</span>
+<button id="num">Number style</button><button id="theme">Light or dark</button><button id="reset">Start over</button></header>
+<main id="app"></main>
+<div id="tour" hidden><p></p><button id="skip">End tour</button><button class="main" id="next">Next</button></div>
+<script>
+const $=s=>document.querySelector(s);
+let qi=2,pid='C',loc='en-IN',view='start',step=-1,ran=false,timers=[],src='pdf';
+const n=v=>v.toLocaleString(loc,{minimumFractionDigits:2,maximumFractionDigits:2});
+const later=(f,t)=>timers.push(setTimeout(f,t));
+const lots=[
+ {d:'12 May 2025',q:400,used:400,cost:500,at:6.4,term:'long'},
+ {d:'3 Feb 2026',q:300,used:150,cost:620,at:48.2,term:'short'},
+ {d:'14 Aug 2026',q:200,used:0,cost:700,at:78.2,term:'held'}];
+const views={
+start:()=>`<div class="start"><h1>Every gain, traced to its source.</h1><div id="stage" aria-hidden="true"></div><p class="dim" id="caption">&nbsp;</p><p class="key"><span style="color:var(--long)">■ Held over 12 months: long-term</span> <span style="color:var(--short)">■ 12 months or less: short-term</span></p>
+<button class="main" data-go="map" data-src="book">Add your first PMS</button> <button data-tour>Take a tour with sample data</button></div>`,
+home:()=>`<h1>Oct–Dec 2026</h1><div class="figs"><div>Realised gain<strong>${n(ran?183000:153000)}</strong></div><div>Notional gain<strong>${n(ran?78000:60000)}</strong></div></div>
+<p style="color:var(--short)">Provisional: ${ran?'Sample PMS B is':'Sample PMS A and B are'} not included.</p>
+<div class="row"><span><button class="link" data-go="pms" data-pms="A">Sample PMS A</button></span><span class="dim">${ran?'All checks passed':'Add 2 statements'}</span>${ran?'':'<button data-go="add">Add</button>'}</div>
+<div class="row"><span><button class="link" data-go="pms" data-pms="B">Sample PMS B</button></span><span class="dim">New statement layout: check the columns</span><button data-go="map" data-src="pdf">Check</button></div>
+<div class="row"><span><button class="link" data-go="pms" data-pms="C">Sample PMS C</button></span><span class="dim">All checks passed</span><button data-go="results">Open</button></div>`,
+pms:()=>{const now=pid=='C'||(pid=='A'&&ran),p={A:{q:[14000,22000,30000],note:18000,h:[['Sample Foods',500,300],['Sample Power',240,0]]},B:{q:[9000,17000],note:24000,h:[['Sample Textiles',320,320],['Sample Chemicals',180,60]]},C:{q:[21000,46000,153000],note:60000,h:[['Sample Motors',350,0],['Sample Cement',60,0]]}}[pid],q=now?p.q:p.q.slice(0,2),max=Math.max(...q);
+return `<button data-go="home">Back to the quarter</button><h1>Sample PMS ${pid}</h1><p class="dim">Figures as of ${now?'31 Dec':'30 Sep'} 2026, the last quarter run.</p>
+${now?(pid=='C'?'<button data-go="results">Open Oct–Dec results</button>':''):pid=='A'?'<button class="main" data-go="add">Add Oct–Dec statements</button>':'<button class="main" data-go="map" data-src="pdf">Check the columns</button>'}
+<div class="figs"><div>Realised gain, ${['Apr–Jun','Jul–Sep','Oct–Dec'][Math.min(qi,q.length-1)]}<strong>${n(q[Math.min(qi,q.length-1)])}</strong></div><div>Notional gain<strong>${n(p.note)}</strong></div></div>
+<p>Realised gain by quarter. Select a bar to see that quarter.</p><div class="cols">${q.map((v,i)=>`<button class="col ${i==Math.min(qi,q.length-1)?'sel':''}" data-q="${i}">${n(v)}<i data-h="${v/max*80}"></i>${['Apr–Jun','Jul–Sep','Oct–Dec'][i]}</button>`).join('')}</div>
+<p>Shares held: <span style="color:var(--long)">long-term</span> and <span style="color:var(--short)">short-term</span> if sold on that date</p>
+${p.h.map(([name,t,l])=>`<div>${name}: ${t} shares, ${l} long-term<div class="split" style="width:${t/5}%"><i data-w="${l/t*100}"></i><i data-w="${(t-l)/t*100}"></i></div></div>`).join('')}`},
+add:()=>`<h1>Add Sample PMS A’s statements</h1><button class="drop" data-file>Transaction PDF: click to add a sample file</button><button class="drop" data-file>Appraisal PDF: click to add a sample file</button><button class="main" id="run" disabled>Run the quarter</button><div id="stages"></div>`,
+results:()=>`<button data-go="home">Back to the quarter</button><h1>Sample PMS C: all checks passed</h1>
+<div class="figs"><div>Long-term gain<strong style="color:var(--long)">${n(120000)}</strong></div><div>Short-term gain<strong style="color:var(--short)">${n(33000)}</strong></div><div>Notional gain<strong>${n(60000)}</strong></div></div>
+<div class="split"><i data-w="78.4"></i><i data-w="21.6"></i></div>
+<details><summary>Notional reversal</summary><p>${n(64500)}</p></details>
+<div class="wide"><table><tr><th>Security</th><th>Long-term</th><th>Short-term</th><th>Notional</th></tr>
+<tr class="click" data-go="trace" tabindex="0"><td><u>Sample Motors</u> (trace it)</td><td>${n(120000)}</td><td>${n(27000)}</td><td>${n(54000)}</td></tr>
+<tr><td>Sample Cement</td><td>0</td><td>${n(6000)}</td><td>${n(6000)}</td></tr></table></div>`,
+trace:()=>`<button data-go="results">Back to results</button><h1>Sample Motors: 550 shares sold at ${n(800)} on 18 Nov 2026</h1>
+<p class="dim">The oldest shares are sold first. The dashed line is 12 months before the sale: shares bought to its left are long-term.</p>
+<div class="axis"><span></span><div><span style="left:0">Apr 2025</span><span style="left:36.1%">18 Nov 2025: 12 months before sale</span><span style="right:0">Nov 2026</span></div></div>
+${lots.map((l,i)=>`<div class="lot" tabindex="0" data-lot="${i}" style="--c:var(--${l.term=='held'?'dim':l.term})"><div><div class="qty" style="width:${l.q/4}%"><i></i></div><small>${l.used} of ${l.q} sold</small></div>
+<div><div class="track"><b style="left:${l.at}%"></b><i style="left:${l.at}%"></i></div><small class="dim">Bought ${l.d} at ${n(l.cost)}</small></div>
+<div class="gain">${l.used?n(l.used*(800-l.cost))+'<br><small>'+l.term+'-term</small>':'still held'}</div></div>`).join('')}
+<p class="total">Total gain on Sample Motors <strong>${n(147000)}</strong></p>
+<p id="source" class="dim">Click a row to see where it came from.</p><button id="replay">Replay</button>`,
+map:()=>{const pdf=src=='pdf',f=pdf?[['Date','Trade Dt'],['Security','Scrip Name'],['Type','Nature'],['Quantity','Units'],['Price','Rate'],['Amount','Net Value'],['STT','STT']]:[['Security','Security'],['Opening date','Purchase Date'],['Opening quantity','Qty'],['Opening cost','Total Cost']];
+return `<button data-go="${step<0?(pdf?'home':'start'):'home'}">Back</button><h1>Check how the ${pdf?'transaction PDF':'workbook'} was read</h1>
+<p><button data-go="map" data-src="pdf" class="${pdf?'main':''}">PDF</button> <button data-go="map" data-src="book" class="${pdf?'':'main'}">Workbook</button></p>
+<div class="wide"><table><tr><th>The app needs</th><th>Column found</th><th>First value</th></tr>${f.map(([a,b],i)=>`<tr><td>${a}</td><td><select aria-label="${a}"><option>${b}</option><option>Choose another</option></select></td><td>${(pdf?['03/10/2026','Sample Motors','Purchase','100',n(750),n(75000),'75']:['Sample Motors','12/05/2025','400',n(200000)])[i]}</td></tr>`).join('')}</table></div>
+${pdf?'<p>Words used for trades: “Purchase” means <select aria-label="Purchase means"><option>Buy</option><option>Sell</option></select> and “Redemption” means <select aria-label="Redemption means"><option>Sell</option><option>Buy</option></select></p>':''}
+<button class="main" data-go="${pdf?'home':'cost'}">Looks right</button>`}};
+function play(){const rows=[...document.querySelectorAll('.lot')];rows.forEach(r=>{r.classList.remove('on');r.querySelector('.qty i').style.width=r.querySelector('.track i').style.width=0});
+rows.forEach((r,i)=>later(()=>{const l=lots[i];r.querySelector('.qty i').style.width=l.used/l.q*100+'%';r.querySelector('.track i').style.width=(93.3-l.at)+'%';later(()=>r.classList.add('on'),450)},350+i*650))}
+function intro(){const s=$('#stage'),still=matchMedia('(prefers-reduced-motion:reduce)').matches,ms=v=>still?0:v;
+s.innerHTML='<s></s><hr>';const all=[];[[12,4],[9,22],[7,48],[10,62]].forEach(([q,x],row)=>{for(let k=0;k<q;k++){const b=document.createElement('i');s.append(b);all.push({b,row,x:x+k*2.3,y:8+row*32})}});
+const say=t=>$('#caption').textContent=t;say('Statements come in.');
+all.forEach((o,i)=>o.b.animate([{left:Math.random()*95+'%',top:Math.random()*180+'px',opacity:0,transform:`rotate(${Math.random()*180-90}deg)`},{left:o.x+'%',top:o.y+'px',opacity:1,transform:'none'}],{duration:ms(1100),delay:ms(i*16),easing:'cubic-bezier(.2,.8,.2,1)',fill:'both'}));
+later(()=>{say('Each purchase becomes a lot.');s.querySelector('s').style.opacity=1;all.forEach(o=>o.b.style.background=`var(--${o.row<2?'long':'short'})`)},ms(1900));
+later(()=>{say('A sale uses the oldest shares first.');all.slice(0,26).forEach((o,i)=>o.b.animate([{left:o.x+'%',top:o.y+'px',opacity:1},{left:4+i*2.3+'%',top:'158px',opacity:1}],{duration:ms(800),delay:ms(i*35),easing:'cubic-bezier(.6,0,.2,1)',fill:'forwards'}))},ms(3000));
+later(()=>say('And every gain can be traced back to its lots.'),ms(4800));s.onclick=()=>{timers.forEach(clearTimeout);timers=[];intro()}}
+function go(v){timers.forEach(clearTimeout);timers=[];view=v;$('#app').innerHTML=`<div class="screen">${views[v]()}</div>`;$('#tag').hidden=v=='start';scrollTo(0,0);if(v=='trace')play();if(v=='start')intro();
+requestAnimationFrame(()=>requestAnimationFrame(()=>{document.querySelectorAll('[data-w]').forEach(e=>e.style.width=e.dataset.w+'%');document.querySelectorAll('[data-h]').forEach(e=>e.style.height=e.dataset.h+'px')}))}
+const tour=[['home','This is your quarter. Each PMS shows the one thing it needs next.'],['pms','Open any PMS at any time to see its latest figures.'],['names','New names are confirmed here. The sum shows if your choice fits.'],['results','A finished PMS shows the verdict first, then the figures.'],['trace','Watch the sale use up the oldest shares first.'],['map','For a new layout, you check that each column was read correctly.']];
+function showTour(){$('#tour').hidden=step<0;if(step>=0){src='pdf';pid='C';go(tour[step][0]);$('#tour p').textContent=tour[step][1];$('#next').textContent=step==tour.length-1?'Finish':'Next'}}
+addEventListener('click',e=>{const t=e.target.closest('button,[data-go],[data-lot]');if(!t)return;
+if(t.dataset.go){if(t.dataset.src)src=t.dataset.src;if(t.dataset.pms)pid=t.dataset.pms;go(t.dataset.go)}
+else if(t.dataset.tour!==undefined){step=0;showTour()}
+else if(t.id=='next'){step=step==tour.length-1?-1:step+1;step<0?($('#tour').hidden=true,go('start')):showTour()}
+else if(t.id=='skip'){step=-1;showTour();go('start')}
+else if(t.id=='reset'){step=-1;ran=false;showTour();go('start')}
+else if(t.id=='num'){loc=loc=='en-IN'?'en-US':'en-IN';go(view)}
+else if(t.id=='theme'){const d=document.documentElement;d.dataset.theme=getComputedStyle(d).colorScheme=='light'?'dark':'light'}
+else if(t.id=='replay')play();
+else if(t.dataset.lot!==undefined)$('#source').textContent=`Source: Sample-statement.pdf, page ${+t.dataset.lot+1}, row ${14+ +t.dataset.lot*3}`;
+else if(t.dataset.file!==undefined){t.textContent='✓ Sample file added';t.dataset.done=1;$('#run').disabled=document.querySelectorAll('[data-done]').length<2}
+else if(t.id=='run'){t.disabled=true;['Read 42 trades','Found 3 names to confirm'].forEach((s,i)=>later(()=>$('#stages').insertAdjacentHTML('beforeend',`<p class="screen">✓ ${s}</p>`),300+i*500));later(()=>go('names'),1600)}});
+addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.matches('tr,.lot'))e.target.click()});
+
+const N=[{k:'Sample Foods Industries',b:500,s:200,h:300},{k:'Sample Power Ltd',b:0,s:60,h:240},{k:'Sample Power Previously. Old Grid',b:300,s:0,h:0}];
+let pick={},acts=[];
+const opt=(v,t,c)=>`<option value="${v}"${v===c?' selected':''}>${t}</option>`;
+views.names=()=>`<button data-go="add">Back</button><h1>Confirm 3 new names</h1><p class="dim">Choose what each name is. Nothing is chosen for you.</p>
+${N.map((x,i)=>`<div class="card" data-n="${i}"><strong>${x.k}</strong><div class="fit"><i style="width:0"></i></div><p class="sum"></p>
+<select aria-label="What is ${x.k}?">${opt('','Choose',pick[i])+opt('new','New security',pick[i])+N.map((y,j)=>j==i?'':opt('='+j,'Same as '+y.k,pick[i])).join('')+opt('m','Existing: Sample Motors',pick[i])}</select>
+<details><summary>Where this comes from</summary><p class="dim">Sample-statement.pdf page ${i+1}, row ${12+i*4}. Sample-appraisal.pdf page 1.</p></details></div>`).join('')}
+<p id="count" class="dim"></p><button class="main" id="save">Save names and run again</button>`;
+function sums(){let done=0;document.querySelectorAll('[data-n]').forEach(c=>{const i=+c.dataset.n,v=pick[i]||'',p=c.querySelector('.sum'),bar=c.querySelector('.fit i');if(v)done++;
+if(v[0]=='='){p.textContent='Counted with '+N[v.slice(1)].k;bar.style.width='100%';c.classList.add('ok');return}
+const g=N.filter((x,j)=>j==i||pick[j]=='='+i),t=k=>g.reduce((a,x)=>a+x[k],0),b=t('b'),s=t('s'),h=t('h'),ok=b>0&&b-s==h;
+c.classList.toggle('ok',ok);bar.style.width=Math.max(0,Math.min(100,h?(b-s)/h*100:0))+'%';
+p.textContent=`Bought ${b} − sold ${s} = ${b-s}. Appraisal shows ${h}. `+(ok?'✓ Adds up':!b?'⚠ No buy found: likely another spelling':'⚠ Does not add up yet')});
+if($('#save')){$('#save').disabled=done<N.length;$('#count').textContent=done+' of '+N.length+' decided'}}
+const CHECKS=['Every security name is confirmed','Every statement row was read','Trades are inside the quarter','Amounts match quantity × price','No security is held back','Quantities balance','Quantities match the appraisal','No rate needs a decision'];
+views.checks=()=>`<button data-undo>Undo name save</button><h1>One thing needs you</h1><p class="dim">8 of 9 checks passed. Nothing is saved until all pass.</p>
+<div class="card form"><strong>Sample Foods Industries has no rate for 31 Mar 2026</strong><p class="dim">Enter the price per share from the 31 March appraisal.</p><input type="number" id="rate" min="0" step="any" aria-label="Rate on 31 Mar 2026" placeholder="Rate"><button class="main" id="saverate">Save and run again</button><p id="err" role="alert" style="color:var(--bad)"></p></div>
+<details><summary>8 checks passed</summary>${CHECKS.map(c=>`<p>✓ ${c}</p>`).join('')}</details>`;
+views.passed=()=>`<h1>Sample PMS A: all 9 checks passed</h1><div class="figs"><div>Realised gain<strong>${n(30000)}</strong></div><div>Notional gain<strong>${n(18000)}</strong></div></div><button class="main" data-go="home">Back to the quarter</button>`;
+views.cost=()=>`<h1>One cost is missing</h1><p class="dim">Asked only because some of these shares are still held. Your workbook is not changed.</p>
+<div class="card form"><strong>Row 113: Sample Cement, 12 shares, 1 still held</strong><p>Total cost of all 12 shares</p><input type="number" id="cost" min="0" step="any" aria-label="Total cost"><select id="from" aria-label="Where is it from?">${['','Bonus','Statement','Older sheet','Other'].map(x=>opt(x,x||'Where is it from?')).join('')}</select><button class="main" id="savecost">Save setup</button><p id="err" role="alert" style="color:var(--bad)"></p></div>`;
+const addView=views.add;
+views.add=()=>addView()+`<div class="card form"><strong>Splits and bonuses this quarter (if any)</strong><br><select id="asec" aria-label="Security">${opt('Sample Foods','Sample Foods')+opt('Sample Power','Sample Power')}</select><select id="atype" aria-label="Type">${opt('Bonus','Bonus, shares received')+opt('Split','Split, new shares per old')}</select><input type="date" id="adate" min="2026-10-01" max="2026-12-31" aria-label="Date"><input type="number" id="aval" min="0" step="any" placeholder="Number" aria-label="Number"><button id="addact">Add</button><p id="err" role="alert" style="color:var(--bad)"></p><div id="acts"></div></div>`;
+function list(){if($('#acts'))$('#acts').innerHTML=acts.map((a,i)=>`<p>${a} <button data-rm="${i}">Remove</button></p>`).join('')}
+const base=go;go=v=>{base(v);sums();list()};
+addEventListener('change',e=>{const c=e.target.closest('[data-n]');if(c){pick[c.dataset.n]=e.target.value;sums()}if(e.target.id=='from'&&e.target.value=='Bonus')$('#cost').value=0});
+addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+if(t.dataset.q){qi=+t.dataset.q;go('pms')}
+if(t.id=='save')go('checks');
+if(t.dataset.undo!==undefined)go('names');
+if(t.id=='saverate'){if(+$('#rate').value>0){ran=true;go('passed')}else $('#err').textContent='Enter a rate above zero.'}
+if(t.id=='savecost'){if($('#cost').value!==''&&+$('#cost').value>=0&&$('#from').value)go('home');else $('#err').textContent='Enter a cost (0 or more) and where it is from.'}
+if(t.id=='addact'){const d=$('#adate').value,v=+$('#aval').value;if(d>='2026-10-01'&&d<='2026-12-31'&&v>0){acts.push(`${$('#asec').value}: ${$('#atype').value}, ${d}, ${v}`);$('#err').textContent='';list()}else $('#err').textContent='Pick a date in Oct–Dec 2026 and a number above zero.'}
+if(t.dataset.rm){acts.splice(+t.dataset.rm,1);list()}
+if(t.id=='reset'){pick={};acts=[];qi=2}});
+go('start');
+</script></body></html>

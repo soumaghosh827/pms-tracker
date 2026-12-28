@@ -20,21 +20,26 @@ const MESSAGES = [
   ["empty PMS name", "Type a name for the PMS."],
 ];
 
-async function open(id, name) {
+async function open(id, name, screen) {
   if (id !== state.pms) {
     await pywebview.api.clear(); // picked files belong to one PMS
     chosen.files = {};
   }
   Object.assign(state, { pms: id, name });
-  await show(addScreen);
+  await show(screen);
 }
 
 async function homeScreen(box) {
   const list = await pywebview.api.pms_list();
+  const ready = new Set(await pywebview.api.set_up());
 
-  const rows = list.map(([id, name]) => el("div", { className: "row" },
-    el("button", { type: "button", className: "link", textContent: name, onclick: () => open(id, name) }),
-    el("button", { type: "button", textContent: "Add statements", onclick: () => open(id, name) })));
+  const rows = list.map(([id, name]) => {
+    const go = () => open(id, name, ready.has(id) ? addScreen : setupScreen);
+    return el("div", { className: "row" },
+      el("button", { type: "button", className: "link", textContent: name, onclick: go }),
+      el("span", { className: "dim", textContent: ready.has(id) ? "" : "Not set up yet" }),
+      el("button", { type: "button", textContent: ready.has(id) ? "Add statements" : "Set up", onclick: go }));
+  });
 
   const input = el("input", { autocomplete: "off" });
   const button = el("button", { textContent: "Add PMS" });
@@ -50,7 +55,7 @@ async function homeScreen(box) {
       input.focus();
       return;
     }
-    await show(homeScreen);
+    await open(reply.id, input.value.trim(), setupScreen);
   };
 
   box.append(

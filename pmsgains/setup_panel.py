@@ -59,6 +59,10 @@ async function check(){ say({message:'Checking...'}); wipe(['report']);
 class SetupApi:
     """Mixed into the window's Api, which provides _store and _picked."""
 
+    def set_up(self):
+        """IDs of the PMSs that already have security names, so setup is done."""
+        return [pms for pms, _ in self._store.pms_list() if self._store.load_register(pms).rows]
+
     def sheets(self):
         return _safe(lambda: {"sheets": onboard.sheets(self._picked["workbook"]),
                               "hidden": onboard.hidden_sheets(self._picked["workbook"])})

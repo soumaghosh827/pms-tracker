@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 
 from pmsgains import app
+from pmsgains.store import Store
 
 
 def test_old_screen_is_the_default():
@@ -20,3 +21,13 @@ def test_new_screens_work_offline():
     css = (app.UI / "app.css").read_text(encoding="utf-8")
     for ref in re.findall(r"url\([\"']?([^\"')]+)", css):
         assert (app.UI / ref).is_file(), ref
+
+
+def test_set_up_lists_only_pms_with_names(tmp_path):
+    store = Store(tmp_path)
+    api = app.Api(store)
+    done, _ = store.add_pms("Done"), store.add_pms("New")
+    register = store.load_register(done)
+    register.add("Abc Ltd")
+    store.save_register(done, register)
+    assert api.set_up() == [done]
