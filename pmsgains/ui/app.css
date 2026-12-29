@@ -176,3 +176,7 @@ h2 { font-size: 1.4rem; font-weight: 600; margin: 18px 0 4px; }
 .foot .more:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
 .foot .more:active { transform: none; }
 tr.arrive { animation: in .24s ease-out both; }
+.step { margin: 22px 0; }
+.step > h2 { margin: 0 0 10px; }
+.done { color: var(--up); }
+.sums strong.down { color: var(--bad); }
