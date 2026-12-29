@@ -101,8 +101,10 @@ def test_pms_view_has_current_quarters_and_holdings_by_term(tmp_path, monkeypatc
     view = app.Api(store).pms_view(1)
     assert view["history"] == [{"fy": 2026, "quarter": 2, "end": "2026-09-30", "realised": 3.0, "notional": 7.0}]
     assert view["held"] == [["Abc", 14.0, 10.0]]
+    assert view["gains"] == {"2026-09-30": [5.0, -2.0]}
+    assert view["turns"] == {"Abc": ["2027-05-02", 4.0]}
     flow.mark_stale(store, 1)
-    assert app.Api(store).pms_view(1) == {"history": [], "held": []}
+    assert app.Api(store).pms_view(1) == {"history": [], "held": [], "gains": {}, "turns": {}}
 
 
 def test_trace_groups_lots_by_sale_for_a_current_pass_only(tmp_path, monkeypatch):

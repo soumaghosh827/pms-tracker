@@ -67,53 +67,93 @@ async function pmsScreen(box) {
   const action = el("button", { type: "button", className: done ? "" : "main",
     textContent: done ? `Open ${quarterTitle()} results` : `Add ${quarterTitle()} statements`,
     onclick: () => show(done ? resultsScreen : addScreen) });
-  const title = pmsHeading(pmsScreen, () => state.name);
+  const head = el("div", { className: "head" }, pmsHeading(pmsScreen, () => state.name), action);
   if (view.error || !view.history.length) {
-    box.append(back, title,
-      el("p", { textContent: view.error ? plain(view.error)
-        : "No quarter has a current passed run yet. Run the quarters in order, starting after setup." }), action);
+    box.append(back, head, el("p", { textContent: view.error ? plain(view.error)
+      : "No quarter has a current passed run yet. Run the quarters in order, starting after setup." }));
     return;
   }
+  const year = el("div");
+  const years = [...new Set(view.history.map((h) => h.fy))].reverse();
+  const pick = el("select", { ariaLabel: "Financial year", onchange: () => yearPanels(year, view, Number(pick.value)) },
+    ...years.map((fy) => new Option(yearName(fy), fy)));
+  yearPanels(year, view, years[0]);
+  box.append(back, head, ...(years.length > 1 ? [pick] : []), year, holdings(view));
+}
 
-  const history = view.history.slice(-6);
-  const latest = history[history.length - 1];
-  const label = (h) => `${QUARTERS[h.quarter - 1]} ${h.fy + (h.quarter === 4 ? 1 : 0)}`;
-  const figures = el("div", { className: "figs" });
-  const max = Math.max(1, ...history.map((h) => Math.abs(h.realised || 0)));
-  const bars = history.map((h) => {
-    const bar = el("i");
-    bar.style.height = `${(Math.abs(h.realised || 0) / max) * 80}px`;
-    bar.ariaHidden = "true";
-    return el("button", { type: "button", className: h.realised < 0 ? "loss" : "", onclick: () => pick(h) },
-      money(h.realised), bar, label(h));
+const yearName = (fy) => `${fy}–${String(fy + 1).slice(2)}`;
+
+// One financial year: its totals, then a bar pair for each quarter.
+function yearPanels(holder, view, fy) {
+  const runs = view.history.filter((h) => h.fy === fy);
+  const last = runs[runs.length - 1];
+  const gains = (h) => view.gains[h.end];
+  const missing = QUARTERS.slice(0, last.quarter).filter((_, i) => !runs.some((h) => h.quarter === i + 1));
+  const later = QUARTERS.slice(last.quarter);
+  const note = [missing.length ? `Provisional. Not included: ${missing.join(", ")}.` : `Up to ${showDay(last.end)}.`,
+    later.length ? `Not in yet: ${later.join(", ")}.` : ""].join(" ");
+  const notional = figure(`Notional gain at ${showDay(last.end)}`, last.notional);
+  notional.classList.add("apart");
+
+  const max = Math.max(1, ...runs.flatMap((h) => gains(h).map((v) => Math.abs(v || 0))));
+  const picked = el("p");
+  const buttons = QUARTERS.map((name, i) => {
+    const h = runs.find((r) => r.quarter === i + 1);
+    const plot = el("span", { className: "plot" });
+    const button = el("button", { type: "button", disabled: !h }, plot, name);
+    if (!h) { plot.append(el("span", { className: "dim", textContent: "No result" })); return button; }
+    for (const value of gains(h)) {
+      const bar = el("i");
+      bar.style.height = `${(Math.abs(value || 0) / max) * 110}px`;
+      plot.append(bar);
+    }
+    plot.ariaHidden = "true";
+    const [long, short] = gains(h);
+    const losses = [long < 0 && "long-term", short < 0 && "short-term"].filter(Boolean);
+    if (losses.length) button.append(el("small", { className: "down", textContent: `${losses.join(" and ")} loss` }));
+    button.onclick = () => select(button, name, h);
+    return button;
   });
-  function pick(h) {
-    figures.replaceChildren(figure(`Realised gain, ${label(h)}`, h.realised),
-      figure(`Notional gain, ${label(h)}`, h.notional));
-    action.textContent = `Open ${label(h)} results`; // the button follows the selected bar
-    action.className = "";
-    action.onclick = () => { Object.assign(chosen, { fy: h.fy, q: h.quarter }); show(resultsScreen); };
-    bars.forEach((b, i) => { b.ariaPressed = String(history[i] === h); });
+  function select(button, name, h) {
+    const value = (v) => el("strong", { className: tone(v), textContent: money(v) });
+    const [long, short] = gains(h);
+    picked.replaceChildren(`${name}: long-term `, value(long), ", short-term ", value(short), " ",
+      el("button", { type: "button", textContent: "Open results",
+        onclick: () => { Object.assign(chosen, { fy: h.fy, q: h.quarter }); show(resultsScreen); } }));
+    buttons.forEach((b) => { b.ariaPressed = String(b === button); });
   }
-  pick(latest);
+  select(buttons[last.quarter - 1], QUARTERS[last.quarter - 1], last);
 
-  const most = Math.max(1, ...view.held.map((h) => h[1]));
-  const held = view.held.map(([name, total, long]) => {
-    const a = el("i"), b = el("i");
-    a.style.width = `${(long / total) * 100}%`;
-    b.style.width = `${((total - long) / total) * 100}%`;
-    const split = el("div", { className: "split thin" }, a, b);
-    split.style.width = `${(total / most) * 100}%`;
-    split.ariaHidden = "true";
-    return el("div", {}, `${name}: ${+total.toFixed(3)} shares, ${+long.toFixed(3)} long-term`, split);
+  holder.replaceChildren(
+    el("h2", { textContent: `Financial year ${yearName(fy)}` }), el("p", { className: "dim", textContent: note }),
+    el("div", { className: "figs" }, figure("Long-term gain", add(runs.map((h) => gains(h)[0]))),
+      figure("Short-term gain", add(runs.map((h) => gains(h)[1]))), notional),
+    el("section", { className: "panel" }, el("h2", { textContent: "Quarter by quarter" }),
+      el("p", { className: "key" }, el("span", { className: "long-text", textContent: "■ Long-term" }),
+        el("span", { className: "warn", textContent: "■ Short-term" })),
+      el("div", { className: "qs" }, ...buttons), picked));
+}
+
+// Shares held at the latest quarter-end, the soonest to turn long-term first.
+function holdings(view) {
+  const end = view.history[view.history.length - 1].end;
+  const today = new Date().toLocaleDateString("en-CA");
+  const count = (n) => String(+n.toFixed(3));
+  const day = (name) => view.turns[name]?.[0] ?? "9999";
+  const rows = [...view.held].sort((a, b) => day(a[0]).localeCompare(day(b[0])));
+  const next = rows.find(([name]) => view.turns[name] && view.turns[name][0] >= today);
+  const lead = next
+    ? el("p", {}, "Next to turn long-term: ", el("strong", {
+      textContent: `${next[0]}, ${count(view.turns[next[0]][1])} shares on ${showDay(view.turns[next[0]][0])}` }))
+    : el("p", { className: "dim", textContent: "No holding has a long-term date still to come." });
+  const body = rows.map(([name, total, long]) => {
+    const turn = view.turns[name];
+    const text = turn ? `${count(turn[1])} on ${showDay(turn[0])}${turn[0] < today ? " (date passed)" : ""}` : "–";
+    return el("tr", {}, ...[name, count(total), count(long), count(total - long), text]
+      .map((t) => el("td", { textContent: t })));
   });
-
-  box.append(back, title,
-    el("p", { className: "dim", textContent: `Figures as of ${showDay(latest.end)}, the last quarter run.` }),
-    action, figures,
-    el("p", { textContent: "Realised gain by quarter. Select a bar to see that quarter." }),
-    el("div", { className: "cols" }, ...bars),
-    el("p", {}, "Shares held: ", el("span", { className: "long-text", textContent: "long-term" }), " and ",
-      el("span", { className: "warn", textContent: "short-term" }), ` if sold on ${showDay(latest.end)}`),
-    ...held);
+  return el("section", { className: "panel" }, el("h2", { textContent: `What you hold at ${showDay(end)}` }), lead,
+    el("div", { className: "wide" }, el("table", { className: "nums" },
+      el("tr", {}, ...["Security", "Shares", "Long-term", "Short-term", "Next turns long-term"]
+        .map((t) => el("th", { textContent: t }))), ...body)));
 }

@@ -201,7 +201,24 @@ def pms_view(store: Store, pms: int) -> dict:
                 row[1] += float(quantity)
                 if is_long(dt.date.fromisoformat(bought), end):  # if sold on that date
                     row[2] += float(quantity)
-    return {"history": history, "held": sorted(held.values(), key=lambda r: r[0].lower())}
+    gains, turns = {}, {}  # long and short per quarter; each security's next long-term date
+    for h in history:
+        f = saved(store, pms, dt.date.fromisoformat(h["end"]))["figures"]
+        gains[h["end"]] = [f["ltcg"], f["stcg"]]
+    if history:
+        for name, bought, quantity in lots:  # the latest quarter's lots, read above
+            if name not in held or not bought or not quantity or float(quantity) <= 0.001:
+                continue
+            day = dt.date.fromisoformat(bought)
+            if is_long(day, end):
+                continue
+            turn = next(d for d in (end + dt.timedelta(n) for n in range(1, 400)) if is_long(day, d)).isoformat()
+            if name not in turns or turn < turns[name][0]:
+                turns[name] = [turn, float(quantity)]
+            elif turn == turns[name][0]:
+                turns[name][1] += float(quantity)
+    return {"history": history, "held": sorted(held.values(), key=lambda r: r[0].lower()),
+            "gains": gains, "turns": turns}
 
 
 def mark_stale(store: Store, pms: int, since: dt.date | None = None) -> None:
