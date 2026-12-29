@@ -13,25 +13,23 @@ const chosen = {
 
 const quarterTitle = () => `${QUARTERS[chosen.q - 1]} ${Number(chosen.fy) + (Number(chosen.q) === 4 ? 1 : 0)}`;
 
-// One list of quarters, newest first: this financial year back through the two before it.
+// Previous and next around the quarter's name: this financial year and the two before it.
 function quarterPicker() {
   const now = new Date();
   const thisFy = now.getFullYear() - (now.getMonth() < 3 ? 1 : 0);
-  const options = [];
-  for (let fy = thisFy; fy >= thisFy - 2; fy--) {
-    for (let q = 4; q >= 1; q--) {
-      if (new Date(fy, q * 3, 1) > now) continue; // not started yet
-      options.push(new Option(`${QUARTERS[q - 1]} ${fy + (q === 4 ? 1 : 0)}`, `${fy}:${q}`));
-    }
-  }
-  const pick = el("select", { ariaLabel: "Quarter" }, ...options);
-  pick.value = `${chosen.fy}:${chosen.q}`;
-  pick.onchange = async () => {
-    [chosen.fy, chosen.q] = pick.value.split(":").map(Number);
-    await show(homeScreen);
-    view.querySelector("select").focus();
+  const at = Number(chosen.fy) * 4 + Number(chosen.q) - 1;
+  const step = (by, text, label) => {
+    const to = at + by, fy = Math.floor(to / 4), q = (to % 4) + 1;
+    return el("button", { type: "button", textContent: text, ariaLabel: label,
+      disabled: fy < thisFy - 2 || new Date(fy, q * 3, 1) > now,
+      onclick: async () => {
+        Object.assign(chosen, { fy, q });
+        await show(homeScreen);
+        view.querySelector(`[aria-label="${label}"]:not(:disabled)`)?.focus();
+      } });
   };
-  return pick;
+  return el("div", { className: "picker" }, step(-1, "‹", "Previous quarter"),
+    el("h1", { textContent: quarterTitle() }), step(1, "›", "Next quarter"));
 }
 
 // The day as people read it, without time-zone shifts.
@@ -103,6 +101,12 @@ function fileDates() {
 }
 
 async function addScreen(box) {
+  // Picked files belong to one PMS and one quarter.
+  const key = `${state.pms}:${chosen.fy}:${chosen.q}`;
+  if (chosen.filesFor !== key) {
+    await pywebview.api.clear();
+    Object.assign(chosen, { files: {}, filesFor: key });
+  }
   const run = el("button", { type: "button", className: "main", textContent: "Run the quarter" });
   const ready = () => { run.disabled = !(chosen.files.statement && chosen.files.appraisal); };
 
@@ -157,7 +161,7 @@ async function addScreen(box) {
     result.append(...(reply.warnings || []).map((text) => el("p", { textContent: text })));
     if (reply.choices) {
       form.hidden = true; // names get the whole screen
-      title.textContent = `Confirm ${reply.choices.names.length} new names`;
+      title.textContent = `Confirm ${reply.choices.names.length} new name${reply.choices.names.length === 1 ? "" : "s"}`;
       await askNames(reply.choices, result, () => { showForm(); run.onclick(); });
       say("");
       title.focus();
@@ -202,7 +206,11 @@ async function addScreen(box) {
 }
 
 // Lock the screen while Python works, so the PMS cannot change under a run.
+let working = 0;
 async function busy(work) {
+  const nav = document.getElementById("side");
+  working += 1;
+  nav.inert = true;
   const controls = [...view.querySelectorAll("button, input, select")].filter((c) => !c.disabled);
   controls.forEach((c) => { c.disabled = true; });
   try {
@@ -211,5 +219,7 @@ async function busy(work) {
     say(`That did not work. ${error}`);
   } finally {
     controls.forEach((c) => { c.disabled = false; });
+    working -= 1;
+    nav.inert = working > 0;
   }
 }

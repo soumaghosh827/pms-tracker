@@ -31,6 +31,9 @@ async function pmsScreen(box) {
   function pick(h) {
     figures.replaceChildren(figure(`Realised gain, ${label(h)}`, h.realised),
       figure(`Notional gain, ${label(h)}`, h.notional));
+    action.textContent = `Open ${label(h)} results`; // the button follows the selected bar
+    action.className = "";
+    action.onclick = () => { Object.assign(chosen, { fy: h.fy, q: h.quarter }); show(resultsScreen); };
     bars.forEach((b, i) => { b.ariaPressed = String(history[i] === h); });
   }
   pick(latest);

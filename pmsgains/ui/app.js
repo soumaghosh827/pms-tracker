@@ -16,6 +16,35 @@ const show = async (screen) => {
   const title = box.querySelector("h1"); // keyboard and screen readers start at the new screen
   if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
   scrollTo(0, 0);
+  await side(screen);
+};
+
+// The sidebar. It is inert while Python works (see busy), so the PMS cannot change under a run.
+async function side(screen) {
+  const list = await pywebview.api.pms_list();
+  const ready = new Set(await pywebview.api.set_up());
+  const link = (text, current, onclick) =>
+    el("button", { type: "button", textContent: text, ariaCurrent: current ? "page" : null, onclick });
+  document.getElementById("links").replaceChildren(
+    link("Quarter overview", screen === homeScreen, () => show(homeScreen)),
+    el("small", { textContent: "Portfolios" }),
+    ...list.map(([id, name]) => link(name, screen !== homeScreen && screen !== startScreen && state.pms === id,
+      () => open(id, name, ready.has(id) ? pmsScreen : setupScreen))),
+    link("+ Add PMS", false, async () => {
+      await show(homeScreen);
+      const form = view.querySelector("form");
+      form.hidden = false;
+      form.querySelector("input").focus();
+    }));
+}
+
+const theme = (mode) => { document.documentElement.style.colorScheme = mode; };
+theme(localStorage.getItem("theme") || "light dark");
+document.getElementById("theme").onclick = () => {
+  const dark = getComputedStyle(document.documentElement).colorScheme;
+  const now = dark === "light dark" ? matchMedia("(prefers-color-scheme: dark)").matches : dark === "dark";
+  theme(now ? "light" : "dark");
+  localStorage.setItem("theme", now ? "light" : "dark");
 };
 
 const MESSAGES = [
@@ -32,55 +61,48 @@ async function open(id, name, screen) {
   await show(screen);
 }
 
-// What the last run of the chosen quarter says. Only a current pass reads as passed.
-function runText(run) {
-  if (!run) return "Add 2 statements";
-  if (run.stale) return "Changed since the last run: run again";
-  if (run.status === "passed") return "All checks passed";
-  if (run.names) return `${run.names} new names to confirm`;
-  return run.status === "failed" ? "Checks failed" : "Run stopped: run again to see why";
+// Status, button and destination for one PMS in the chosen quarter.
+function rowState(ready, run) {
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  if (!ready) return ["Not set up yet", "Set up", setupScreen];
+  if (!run) return ["Needs 2 statements", "Add statements", addScreen];
+  if (run.stale) return ["Changed since the last run", "Run again", addScreen];
+  if (run.status === "passed") return [`✓ ${run.checks ? `${run.checks.length + 1} checks` : "All checks"} passed`, "History", pmsScreen];
+  if (run.names) return [`${plural(run.names, "new name")} to confirm`, "Run again", addScreen];
+  if (run.status === "failed") return ["Checks failed", "See why", resultsScreen];
+  return ["Run stopped", "Run again", addScreen];
 }
 
-// Totals cover only PMSs with a current pass; the rest are named, so a total never looks complete when it isn't.
-function totals(list, runs) {
-  if (!list.length) return [];
-  const has = (id) => runs[id] && !runs[id].stale && runs[id].status === "passed";
-  const inside = list.filter(([id]) => has(id)).map(([id]) => runs[id].figures);
-  const out = list.filter(([id]) => !has(id)).map(([, name]) => name);
-  const add = (values) => values.includes(null) || values.includes(undefined) ? null : values.reduce((a, b) => a + b, 0);
-  const parts = [];
-  if (inside.length) {
-    parts.push(el("div", { className: "figs" },
-      figure("Realised gain", add(inside.flatMap((f) => [f.ltcg, f.stcg]))),
-      figure("Notional gain", add(inside.map((f) => f.notional_end)))));
-  }
-  if (out.length) {
-    parts.push(el("p", { className: "warn", textContent: inside.length
-      ? `Provisional. Not included: ${out.join(", ")}.`
-      : "No totals yet: no PMS has a passed run for this quarter." }));
-  }
-  return parts;
-}
+const add = (values) => values.some((v) => v === null || v === undefined) ? null : values.reduce((x, y) => x + y, 0);
 
 async function homeScreen(box) {
   const list = await pywebview.api.pms_list();
   const ready = new Set(await pywebview.api.set_up());
   const runs = await pywebview.api.quarter_status(chosen.fy, chosen.q);
+  const current = (id) => ready.has(id) && runs[id] && !runs[id].stale && runs[id].status === "passed";
+  const keys = ["ltcg", "stcg", "notional_end"];
+  const inside = list.filter(([id]) => current(id)).map(([id]) => runs[id].figures);
+  const out = list.filter(([id]) => !current(id)).map(([, name]) => name);
+  const totals = keys.map((k) => add(inside.map((f) => f[k])));
+  const cell = (v) => el("td", { className: tone(v), textContent: money(v) });
+  const none = () => keys.map(() => el("td", { className: "nil", textContent: "–" }));
 
   const rows = list.map(([id, name]) => {
-    const go = () => open(id, name, ready.has(id) ? addScreen : setupScreen);
-    const run = runs[id];
-    const done = run && !run.stale && (run.status === "passed" || run.status === "failed");
-    const act = done ? () => open(id, name, resultsScreen) : go;
-    return el("div", { className: "row" },
-      el("button", { type: "button", className: "link", textContent: name, onclick: ready.has(id) ? () => open(id, name, pmsScreen) : go }),
-      el("span", { className: "dim", textContent: ready.has(id) ? runText(runs[id]) : "Not set up yet" }),
-      el("button", { type: "button", textContent: !ready.has(id) ? "Set up" : done ? "Open" : "Add statements", onclick: act }));
+    const [status, label, screen] = rowState(ready.has(id), runs[id]);
+    const passed = current(id);
+    const link = el("button", { type: "button", className: "link", textContent: name,
+      onclick: () => open(id, name, passed ? resultsScreen : ready.has(id) ? pmsScreen : setupScreen) });
+    return el("tr", {},
+      el("td", {}, link, el("div", { className: passed ? "up" : "warn", textContent: status })),
+      ...(passed ? keys.map((k) => cell(runs[id].figures[k])) : none()),
+      el("td", {}, el("button", { type: "button", textContent: label,
+        className: screen === addScreen || screen === setupScreen ? "main" : "",
+        onclick: () => open(id, name, screen) })));
   });
 
   const input = el("input", { autocomplete: "off" });
   const button = el("button", { textContent: "Add PMS" });
-  const form = el("form", { className: "card form" }, el("label", {}, "New PMS name", input), button);
+  const form = el("form", { className: "card form", hidden: list.length > 0 }, el("label", {}, "New PMS name", input), button);
   form.onsubmit = async (event) => {
     event.preventDefault();
     button.disabled = true;
@@ -95,13 +117,20 @@ async function homeScreen(box) {
     await open(reply.id, input.value.trim(), setupScreen);
   };
 
-  box.append(
-    el("div", { className: "head" },
-      el("h1", { textContent: list.length ? quarterTitle() : "Add your first PMS" }),
-      ...(list.length ? [quarterPicker()] : [])),
-    ...totals(list, runs),
+  if (!list.length) {
+    box.append(el("h1", { textContent: "Add your first PMS" }), form);
+    return;
+  }
+  box.append(quarterPicker());
+  if (out.length) box.append(el("p", { className: "warn", textContent: inside.length
+    ? `Provisional. Not included: ${out.join(", ")}.` : "No totals yet: no PMS has a passed run for this quarter." }));
+  if (inside.length) box.append(el("div", { className: "figs" }, figure("Long-term gain", totals[0]),
+    figure("Short-term gain", totals[1]), figure("Notional gain", totals[2])));
+  box.append(el("div", { className: "wide" }, el("table", { className: "nums home" },
+    el("tr", {}, ...["PMS", "Long-term", "Short-term", "Notional", ""].map((h) => el("th", { textContent: h }))),
     ...rows,
-    form);
+    ...(inside.length ? [el("tr", { className: "sum" }, el("td", { textContent: out.length ? "Total so far" : "Total" }),
+      ...totals.map(cell), el("td"))] : []))), form);
 }
 
 window.addEventListener("pywebviewready", async () => {

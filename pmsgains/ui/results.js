@@ -4,8 +4,10 @@
 const money = (value) => value === null || value === undefined ? "not available"
   : value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const figure = (label, value, tone = "") =>
-  el("div", {}, label, el("strong", { className: tone, textContent: money(value) }));
+// Colour follows the sign. The term is always written in words.
+const tone = (value) => value > 0 ? "up" : value < 0 ? "down" : "nil";
+const figure = (label, value) =>
+  el("div", {}, label, el("strong", { className: tone(value), textContent: money(value) }));
 
 async function resultsScreen(box) {
   const { run, rows, page, sold, missing, error } = await pywebview.api.results(state.pms, chosen.fy, chosen.q);
@@ -50,7 +52,7 @@ async function resultsScreen(box) {
   if (passed) {
     const f = run.figures;
     parts.push(el("div", { className: "figs" },
-      figure("Long-term gain", f.ltcg, "long"), figure("Short-term gain", f.stcg, "short"),
+      figure("Long-term gain", f.ltcg), figure("Short-term gain", f.stcg),
       figure("Notional gain", f.notional_end)));
     // A share bar only makes sense when neither side is a loss.
     if (f.ltcg >= 0 && f.stcg >= 0 && f.ltcg + f.stcg > 0) {
@@ -71,7 +73,7 @@ async function resultsScreen(box) {
           ? el("button", { type: "button", className: "link", textContent: r.security,
             ariaLabel: `Trace ${r.security}`, onclick: () => show((b) => traceScreen(b, r.security)) })
           : r.security),
-          ...[r.ltcg, r.stcg, r.notional].map((v) => el("td", { textContent: money(v) })))))));
+          ...[r.ltcg, r.stcg, r.notional].map((v) => el("td", { className: tone(v), textContent: money(v) })))))));
     }
     const ok = run.checks.filter(([, n]) => !n);
     parts.push(el("details", {}, el("summary", { textContent: `${ok.length + 1} checks passed` }),

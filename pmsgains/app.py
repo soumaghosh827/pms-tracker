@@ -197,7 +197,7 @@ class Api(SetupApi, NamesApi, SecuritiesApi):
         reply = {"message": result.message, "warnings": list(result.warnings), "page": None,
                  "passed": result.status == "passed", "checks": list(getattr(result.report, "checks", ()))}
         if result.names:  # the panel replaces the review page, which only has command-line steps
-            reply["message"] = f"{len(result.names)} names need confirming."
+            reply["message"] = f"{len(result.names)} new name{'' if len(result.names) == 1 else 's'} to confirm."
             reply["choices"] = flow.name_choices(self._store, int(pms), result.names)
         elif result.review:
             reply["page"] = result.review.read_text(encoding="utf-8")
@@ -214,7 +214,7 @@ def main():
 
     webview.create_window("PMS Gains", js_api=Api(Store(DATA)), width=1100, height=850,
                           **window_args(sys.argv[1:]))
-    webview.start()
+    webview.start(private_mode=False)  # remembers light or dark
 
 
 if __name__ == "__main__":
