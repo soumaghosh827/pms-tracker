@@ -82,7 +82,7 @@ def test_results_give_figures_rows_and_the_evidence_page(tmp_path, monkeypatch):
     go(store, tmp_path)
     found = app.Api(store).results(1, 2026, 2)
     assert found["run"]["figures"]["stcg"] == -2.0 and found["run"]["checks"] == [["x", 0]]
-    assert found["rows"] == [{"security": "Abc", "ltcg": 5.0, "stcg": -2.0, "notional": None}]
+    assert found["rows"] == [{"security": "Abc", "ltcg": 5.0, "stcg": -2.0, "notional": None, "reversal": 0.0}]
     assert "evidence" in found["page"]
     assert app.Api(store).results(1, 2026, 3) == {"run": None, "rows": [], "page": None, "sold": [], "missing": []}
 

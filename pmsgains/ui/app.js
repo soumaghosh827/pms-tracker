@@ -128,9 +128,7 @@ async function homeScreen(box) {
     figure("Short-term gain", totals[1]), figure("Notional gain", totals[2])));
   box.append(el("div", { className: "wide" }, el("table", { className: "nums home" },
     el("tr", {}, ...["PMS", "Long-term", "Short-term", "Notional", ""].map((h) => el("th", { textContent: h }))),
-    ...rows,
-    ...(inside.length ? [el("tr", { className: "sum" }, el("td", { textContent: out.length ? "Total so far" : "Total" }),
-      ...totals.map(cell), el("td"))] : []))), form);
+    ...rows)), form);
 }
 
 window.addEventListener("pywebviewready", async () => {

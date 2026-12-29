@@ -134,3 +134,26 @@ main:has(#msg:not(:empty)) .dock { bottom: 46px; }
 .steps { list-style: none; padding: 0; max-width: 36rem; } .steps li { padding: 9px 0; border-bottom: 1px solid var(--line); }
 .sums { display: flex; flex-wrap: wrap; gap: 28px; margin: 10px 0; color: var(--dim); font-size: 13px; }
 .sums strong { display: block; font-size: 1.3rem; font-weight: 500; color: var(--text); }
+
+h2 { font-size: 1.4rem; font-weight: 600; margin: 18px 0 4px; }
+.figs .apart { border-left: 1px solid var(--line); padding-left: 34px; } .figs .apart strong { font-size: 1.4rem; line-height: 2.6rem; }
+.split.share { height: 8px; max-width: 28rem; margin-bottom: 4px; } p.key { margin: 0 0 20px; font-size: 13px; }
+@media (max-width: 900px) { .figs .apart { border: 0; padding: 0; } }
+
+.name { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; } .name p { margin: 0; }
+.name details[open] { flex-basis: 100%; }
+.stuck { position: sticky; top: 0; z-index: 2; background: var(--bg); margin: 8px 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.securities td:last-child, .securities th:last-child { border-left: 1px solid var(--line); }
+@media (min-width: 901px) { .wide:has(.securities) { overflow: visible; } .securities th { position: sticky; top: var(--stuck, 0px); background: var(--panel); z-index: 1; } }
+@media (max-width: 900px) { .stuck { gap: 8px 20px; } .stuck strong { font-size: 1.25rem; } }
+
+.sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-top: 12px; }
+.sheet table.securities { margin: 0; border: 0; background: none; }
+.securities th .sort { border: 0; background: none; padding: 0; color: inherit; }
+.securities th .sort:hover { color: var(--accent); }
+.foot { position: sticky; bottom: 0; background: var(--panel); border-radius: 0 0 10px 10px; box-shadow: 0 -10px 18px -14px #0006; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; padding: 0 12px; font-size: 13px; }
+.foot p { margin: 8px 0; }
+.foot .more { flex-basis: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 11px; font-size: 14px; font-weight: 500; color: var(--accent); }
+.foot .more:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.foot .more:active { transform: none; }
+tr.arrive { animation: in .24s ease-out both; }

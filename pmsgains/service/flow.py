@@ -159,7 +159,8 @@ def results(store: Store, pms: int, fy: int, quarter: int) -> dict:
             number = lambda text: float(text) if text else None  # a missing value is never zero
             with open(summary, newline="", encoding="utf-8") as f:
                 rows = [{"security": r["security"], "ltcg": number(r["ltcg"]), "stcg": number(r["stcg"]),
-                         "notional": number(r["notional_closing"])} for r in csv.DictReader(f)]
+                         "notional": number(r["notional_closing"]),
+                         "reversal": number(r.get("reversal"))} for r in csv.DictReader(f)]
         review = folder / f"q{quarter}_review.html"
         if review.is_file():
             page = review.read_text(encoding="utf-8")

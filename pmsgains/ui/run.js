@@ -14,7 +14,7 @@ const chosen = {
 const quarterTitle = () => `${QUARTERS[chosen.q - 1]} ${Number(chosen.fy) + (Number(chosen.q) === 4 ? 1 : 0)}`;
 
 // Previous and next around the quarter's name: this financial year and the two before it.
-function quarterPicker() {
+function quarterPicker(screen = homeScreen) {
   const now = new Date();
   const thisFy = now.getFullYear() - (now.getMonth() < 3 ? 1 : 0);
   const at = Number(chosen.fy) * 4 + Number(chosen.q) - 1;
@@ -24,7 +24,7 @@ function quarterPicker() {
       disabled: fy < thisFy - 2 || new Date(fy, q * 3, 1) > now,
       onclick: async () => {
         Object.assign(chosen, { fy, q });
-        await show(homeScreen);
+        await show(screen);
         view.querySelector(`[aria-label="${label}"]:not(:disabled)`)?.focus();
       } });
   };
