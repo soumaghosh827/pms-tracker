@@ -67,7 +67,9 @@ async function pmsScreen(box) {
   const action = el("button", { type: "button", className: done ? "" : "main",
     textContent: done ? `Open ${quarterTitle()} results` : `Add ${quarterTitle()} statements`,
     onclick: () => show(done ? resultsScreen : addScreen) });
-  const head = el("div", { className: "head" }, pmsHeading(pmsScreen, () => state.name), action);
+  const securities = el("button", { type: "button", textContent: "Securities", onclick: () => show(securitiesScreen) });
+  const head = el("div", { className: "head" }, pmsHeading(pmsScreen, () => state.name),
+    el("div", { className: "manage" }, securities, action));
   if (view.error || !view.history.length) {
     box.append(back, head, el("p", { textContent: view.error ? plain(view.error)
       : "No quarter has a current passed run yet. Run the quarters in order, starting after setup." }));

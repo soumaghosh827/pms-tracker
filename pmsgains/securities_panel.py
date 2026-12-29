@@ -1,4 +1,7 @@
 """See every security, and fix a wrongly confirmed name: join two securities or separate a spelling."""
+import difflib
+import re
+
 from pmsgains.ledger.register import Register, key
 from pmsgains.service import flow
 from pmsgains.setup_panel import _safe
@@ -58,6 +61,20 @@ def separated(rows, sid, name):
     return left + [[new, moved[0][1], "main"]]
 
 
+def _base(name):
+    """The company part of a name: no punctuation, Ltd or corporate-action ending."""
+    text = re.sub(r"\b(limited|ltd)\b", "", name.lower())
+    text = re.sub(r"[^a-z0-9]", "", text)
+    return re.sub(r"(bonus\d*|\d{8}.*)$", "", text)
+
+
+def alike(securities):
+    """Pairs of IDs whose names look like one company. Only a suggestion: the person decides."""
+    bases = [(s["id"], [b for b in map(_base, s["names"]) if b]) for s in securities]
+    return [[a, b] for i, (a, ours) in enumerate(bases) for b, theirs in bases[i + 1:]
+            if any(difflib.SequenceMatcher(None, x, y).ratio() >= 0.9 for x in ours for y in theirs)]
+
+
 class SecuritiesApi:
     """Mixed into the window's Api, which provides _store."""
 
@@ -79,6 +96,14 @@ class SecuritiesApi:
                     found[sid]["quantity"] = round(found[sid]["quantity"] + float(qty), 3)
             return {"securities": sorted(found.values(), key=lambda s: s["names"][0].lower()),
                     "as_at": ends[-1] if ends else None, "rerun": ends[1:]}  # the first is the setup
+        return _safe(go)
+
+    def securities_alike(self, pms):
+        def go():
+            found = self.securities_list(pms)
+            if "error" in found:
+                raise ValueError(found["error"])
+            return {"pairs": alike(found["securities"])}
         return _safe(go)
 
     def change_name(self, pms, action, a, b):

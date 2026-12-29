@@ -187,3 +187,9 @@ tr.arrive { animation: in .24s ease-out both; }
 .plot { display: flex; align-items: flex-end; justify-content: center; gap: 10px; width: 100%; height: 120px; border-bottom: 1px solid var(--edge); }
 .plot i { width: 28px; background: var(--long); border-radius: 4px 4px 0 0; }
 .plot i + i { background: var(--short); }
+.item { display: flex; gap: 14px; align-items: flex-start; padding: 14px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.item:hover { background: var(--bg); }
+.item input { width: 18px; height: 18px; margin: 3px 0 0; padding: 0; accent-color: var(--accent); }
+.item div { flex: 1; } .item small { display: block; color: var(--dim); }
+.item:has(:checked) { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.alike { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 0; }
