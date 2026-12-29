@@ -22,7 +22,15 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 "Plex", system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 header, main { max-width: 60rem; margin: auto; padding: 14px 20px; }
-header b { font-weight: 500; }
+#brand { font-weight: 500; border: 0; background: none; padding: 0; }
+.start { text-align: center; padding: 9vh 0; }
+#stage { position: relative; height: 200px; margin: 28px 0 6px; cursor: pointer; }
+#stage i { position: absolute; width: 1.9%; height: 14px; border-radius: 2px; background: var(--dim); opacity: 0; transition: background .5s; }
+#stage s { position: absolute; left: 40%; top: 0; height: 126px; border-left: 1px dashed var(--dim); opacity: 0; transition: opacity .6s; }
+#stage hr { position: absolute; left: 0; right: 0; top: 136px; border: 0; border-top: 1px solid var(--line); }
+#caption { display: grid; perspective: 400px; margin: 14px 0; }
+#caption p { grid-area: 1 / 1; margin: 0; transform-origin: 50% 50% -20px; backface-visibility: hidden; }
+.key span { margin: 0 10px; font-size: 13px; }
 h1 { font-weight: 300; font-size: 2rem; line-height: 1.25; margin: 8px 0 18px; }
 .dim, #msg { color: var(--dim); }
 .screen { animation: in .22s ease-out; }

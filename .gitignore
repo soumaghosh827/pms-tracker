@@ -20,3 +20,4 @@ only_code*.md
 structure.txt
 data/
 *.diff
+codebase_map.md

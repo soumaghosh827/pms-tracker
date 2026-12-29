@@ -106,7 +106,8 @@ async function homeScreen(box) {
 
 window.addEventListener("pywebviewready", async () => {
   try {
-    await show(homeScreen);
+    const list = await pywebview.api.pms_list();
+    await show(list.length ? homeScreen : startScreen);
   } catch (error) {
     say(`Could not read the PMS list. Close the app and open it again. (${error})`);
   }
