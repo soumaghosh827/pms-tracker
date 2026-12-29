@@ -50,12 +50,15 @@ async function actionsCard(changed) {
   const valueText = el("span", { textContent: "Shares received" });
   kind.onchange = () => { valueText.textContent = kind.value === "bonus" ? "Shares received" : "New shares per old"; };
   const list = el("div");
+  const summary = el("summary");
 
   const load = async () => {
     const reply = await pywebview.api.entries(pms, fy, q);
     if (reply.error) return say(plain(reply.error));
     const names = Object.fromEntries(reply.securities);
     if (security.options.length === 1) security.append(...reply.securities.map(([id, n]) => new Option(n, id)));
+    const n = reply.entries.length;
+    summary.textContent = `Splits and bonuses this quarter (${n ? `${n} added` : "none added"})`;
     list.replaceChildren(...reply.entries.map((e) => el("div", { className: "row" },
       el("span", { textContent: `${names[e.security]}: ${e.type === "bonus"
         ? `bonus of ${e.value} shares` : `split, ${e.value} new shares per old`}, ${showDay(e.date)}` }),
@@ -88,8 +91,7 @@ async function actionsCard(changed) {
   };
 
   await load();
-  return el("div", { className: "card" }, el("strong", { textContent: "Splits and bonuses this quarter (if any)" }),
-    fields, list);
+  return el("details", { className: "card" }, summary, fields, list);
 }
 
 // Which statements belong to the chosen quarter.
@@ -105,49 +107,68 @@ async function addScreen(box) {
   const key = `${state.pms}:${chosen.fy}:${chosen.q}`;
   if (chosen.filesFor !== key) {
     await pywebview.api.clear();
-    Object.assign(chosen, { files: {}, filesFor: key });
+    Object.assign(chosen, { files: {}, filesFor: key, password: "" });
   }
+  const note = el("span", { className: "dim" });
   const run = el("button", { type: "button", className: "main", textContent: "Run the quarter" });
-  const ready = () => { run.disabled = !(chosen.files.statement && chosen.files.appraisal); };
-
-  const drop = (kind, label) => {
-    const text = () => chosen.files[kind] ? `✓ ${label}: ${chosen.files[kind]}` : `${label}: click to choose the file`;
-    const button = el("button", { type: "button", className: "drop", textContent: text() });
+  const ready = () => {
+    const n = ["statement", "appraisal"].filter((k) => !chosen.files[k]).length;
+    run.disabled = n > 0;
+    note.textContent = n ? `Choose ${n} more PDF${n > 1 ? "s" : ""} to run.` : "Ready. Figures show only if every check passes.";
+  };
+  const result = el("div");
+  const progress = el("ul", { className: "steps", ariaLive: "polite" });
+  const drop = (kind, label, when) => {
+    const picked = el("span");
+    const button = el("button", { type: "button" }, el("b", { textContent: label }), el("span", { textContent: when }), picked);
+    const paint = () => {
+      const name = chosen.files[kind];
+      button.className = name ? "drop on" : "drop";
+      picked.textContent = name ? `✓ ${name} · select to change` : "Choose PDF";
+    };
     button.onclick = async () => {
       await busy(async () => {
         const reply = await pywebview.api.pick(kind);
         if (reply.error) say(reply.error);
-        if (reply.name) chosen.files[kind] = reply.name;
-        if (reply.name) { result.replaceChildren(); progress.replaceChildren(); } // old results belong to the old file
-        button.textContent = text();
+        if (reply.name) { chosen.files[kind] = reply.name; result.replaceChildren(); progress.replaceChildren(); }
+        paint();
       });
       ready();
     };
+    paint();
     return button;
   };
+  const password = el("input", { type: "password", value: chosen.password || "" });
+  const line = (mark, text, className = "") => el("li", { className, textContent: `${mark} ${text}` });
+  const STAGES = ["Transaction PDF", "Appraisal PDF", "Calculation and checks", "Saving results"];
+  const draw = (reached, end) => progress.replaceChildren(...STAGES.map((name, i) => {
+    if (end === "passed" || i < reached.length - 1) return line("✓", name, "up");
+    if (i === reached.length - 1) return end ? line("✗", name, "warn") : line("•", name);
+    return line("○", name, "nil");
+  }));
 
-  const password = el("input", { type: "password" });
-  const result = el("div");
-  const progress = el("div");
   run.onclick = () => busy(async () => {
+    chosen.password = password.value;
     result.replaceChildren();
-    say("Running. This can take a while.");
-    progress.replaceChildren();
-    const line = (mark, text, className = "") => el("p", { className, textContent: `${mark} ${text}` });
-    const draw = (stages, done) => progress.replaceChildren(
-      ...stages.map((name, i) => line(done || i < stages.length - 1 ? "✓" : "•", name)));
+    say("");
+    form.hidden = true;
+    title.textContent = `Running ${state.name}`;
+    draw([], null);
     let running = true, reply;
     const timer = setInterval(async () => {
       const stages = await pywebview.api.stages();
-      if (running) draw(stages, false); // a late answer never overwrites the final list
+      if (running) draw(stages, null); // a late answer never overwrites the final list
     }, 300);
     try {
       reply = await pywebview.api.run(state.pms, chosen.fy, chosen.q, password.value);
+    } catch (error) {
+      showForm();
+      throw error;
     } finally {
       running = false;
       clearInterval(timer);
     }
-    draw(await pywebview.api.stages(), reply.passed);
+    draw(await pywebview.api.stages(), reply.passed ? "passed" : "stopped");
     // Names are settled before any check runs, so a run with check results has passed that one.
     const checks = reply.checks?.length ? [["every security name is confirmed", 0], ...reply.checks] : [];
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -157,21 +178,21 @@ async function addScreen(box) {
       if (!still) await pause(200);
     }
     if (checks.length) await pause(1200); // time to read them before the results open
-    say(reply.error || reply.message);
-    result.append(...(reply.warnings || []).map((text) => el("p", { textContent: text })));
+    result.append(...(reply.warnings || []).map((text) => el("p", { className: "warn", textContent: text })));
     if (reply.choices) {
-      form.hidden = true; // names get the whole screen
-      title.textContent = `Confirm ${reply.choices.names.length} new name${reply.choices.names.length === 1 ? "" : "s"}`;
+      const count = reply.choices.names.length;
+      progress.replaceChildren();
+      title.textContent = `Confirm ${count} new name${count === 1 ? "" : "s"}`;
       await askNames(reply.choices, result, () => { showForm(); run.onclick(); });
-      say("");
       title.focus();
-    }
-    if (reply.page && !reply.choices) {
+    } else if (reply.page) {
       await show(resultsScreen);
       say(reply.message);
+    } else {
+      showForm();
+      say(reply.error || reply.message);
     }
   });
-  ready();
 
   const undo = el("button", { type: "button", textContent: "Undo name save", hidden: state.undo !== state.pms });
   undo.onclick = () => busy(async () => {
@@ -181,28 +202,27 @@ async function addScreen(box) {
       state.undo = null;
       undo.hidden = true;
       result.replaceChildren();
+      progress.replaceChildren();
       showForm();
     }
   });
 
-  const heading = `Add ${state.name}’s statements`;
-  const title = el("h1", { textContent: heading, tabIndex: -1 });
+  const title = el("h1", { textContent: state.name, tabIndex: -1 });
+  const dates = fileDates();
   const form = el("div", {},
-    drop("statement", `Transaction PDF, ${fileDates().from} to ${fileDates().end}`),
-    drop("appraisal", `Appraisal PDF dated ${fileDates().end}`),
+    el("div", { className: "two" },
+      drop("statement", "Transaction statement", `${dates.from} to ${dates.end}`),
+      drop("appraisal", "Portfolio appraisal", `Dated ${dates.end}`)),
     el("label", { className: "password" }, "PDF password, if any", password),
-    run,
-    progress,
-    await actionsCard(() => result.replaceChildren()));
-  const showForm = () => { form.hidden = false; title.textContent = heading; };
+    await actionsCard(() => result.replaceChildren()),
+    el("div", { className: "dock" }, note, run));
+  const showForm = () => { form.hidden = false; title.textContent = state.name; ready(); };
+  ready();
 
-  box.append(
-    el("button", { type: "button", textContent: "Back to the quarter", onclick: () => show(homeScreen) }),
-    title,
-    el("p", { className: "dim", textContent: `${state.name}, ${quarterTitle()}` }),
-    form,
-    undo,
-    result);
+  box.append(title, el("p", { className: "dim", textContent: `Add statements for ${quarterTitle()}` }),
+    form, progress, result, undo);
+  // Asked for by "Save prices and run again".
+  if (chosen.autoRun) { chosen.autoRun = false; setTimeout(run.onclick); }
 }
 
 // Lock the screen while Python works, so the PMS cannot change under a run.

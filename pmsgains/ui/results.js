@@ -88,23 +88,33 @@ async function resultsScreen(box) {
 
 // Prices a failed run could not find. Each is saved with where it came from.
 function ratesCard(missing) {
-  const rows = missing.map(({ security, day }) => {
-    const name = `${security} on ${showDay(day)}`;
+  const fields = missing.map(({ security, day }) => {
     const price = el("input", { type: "number", min: 0, step: "any", required: true });
     const source = el("input", { required: true, placeholder: "For example, NSE closing price" });
-    const form = el("form", { className: "period" }, el("label", {}, "Price per share", price),
-      el("label", {}, "Where you got it", source), el("button", { textContent: "Save price" }));
-    const row = el("div", {}, el("p", { textContent: name }), form);
-    form.onsubmit = (event) => {
-      event.preventDefault();
-      busy(async () => {
-        const reply = await pywebview.api.add_rate(state.pms, security, day, price.value, source.value);
-        if (reply.error) return say(plain(reply.error));
-        row.replaceChildren(el("p", { textContent: `✓ ${name}: saved` }));
-        say("Price saved. When all are saved, run this quarter again.");
-      });
-    };
-    return row;
+    const node = el("div", {}, el("p", { textContent: `${security} on ${showDay(day)}` }),
+      el("div", { className: "period" }, el("label", {}, "Price per share", price), el("label", {}, "Where you got it", source)));
+    return { security, day, price, source, node };
   });
-  return el("div", { className: "card" }, el("strong", { textContent: "Missing prices" }), ...rows);
+  const form = el("form", { className: "card" },
+    el("strong", { textContent: missing.length === 1 ? "Price missing" : "Prices missing" }),
+    ...fields.map((f) => f.node),
+    el("p", {}, el("button", { className: "main", textContent: "Save and run again" })));
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    let saved = false;
+    await busy(async () => {
+      for (const f of fields) {
+        const reply = await pywebview.api.add_rate(state.pms, f.security, f.day, f.price.value, f.source.value);
+        if (reply.error) return say(plain(reply.error));
+      }
+      saved = true;
+    });
+    if (!saved) return;
+    const here = chosen.filesFor === `${state.pms}:${chosen.fy}:${chosen.q}`;
+    chosen.autoRun = Boolean(here && chosen.files.statement && chosen.files.appraisal);
+    const auto = chosen.autoRun;
+    await show(addScreen);
+    if (!auto) say("Price saved. Choose both PDFs and run the quarter.");
+  };
+  return form;
 }

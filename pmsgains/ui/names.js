@@ -24,18 +24,21 @@ async function askNames(choices, box, rerun) {
     for (const [name, card] of cards) {
       const choice = card.pick.value;
       if (choice.startsWith("=")) {
-        card.sum.textContent = `Counted with ${choice.slice(1)}`;
+        card.sum.replaceChildren(`Counted with ${choice.slice(1)}`);
         card.bar.style.width = "100%";
         card.node.classList.add("ok");
         card.details.open = false;
+        card.says.textContent = "";
         continue;
       }
       const group = [name, ...names.filter((n) => cards.get(n).pick.value === `=${name}`)];
       const total = (key) => group.reduce((sum, n) => sum + evidence.names[n][key], 0);
       const b = total("bought"), s = total("sold"), h = total("held");
       const ok = b > 0 && Math.abs(b - s - h) <= 0.001;
-      card.sum.textContent = `Bought ${b} − sold ${s} = ${+(b - s).toFixed(3)}. Appraisal shows ${h}. `
-        + verdict(choice, b, s, h, ok);
+      const stat = (label, v) => el("div", {}, label, el("strong", { textContent: +v.toFixed(3) }));
+      card.sum.replaceChildren(stat("Bought", b), stat("Sold", s), stat("Difference", b - s), stat("Appraisal shows", h));
+      card.says.textContent = verdict(choice, b, s, h, ok);
+      card.says.className = ok ? "up" : "warn";
       card.bar.style.width = `${h ? Math.max(0, Math.min(100, ((b - s) / h) * 100)) : 0}%`;
       card.node.classList.toggle("ok", ok);
       card.details.open = (!choice || choice === "new") && !ok;
@@ -56,12 +59,13 @@ async function askNames(choices, box, rerun) {
     group("Existing securities", choices.securities);
 
     const bar = el("i");
-    const sum = el("p");
+    const sum = el("div", { className: "sums" });
+    const says = el("p");
     const details = el("details", {}, el("summary", { textContent: "Where this comes from" }),
       ...evidence.names[item.name].details.map((text) => el("p", { className: "dim", textContent: text })));
     const node = el("div", { className: "card" },
-      el("strong", { textContent: item.name }), el("div", { className: "fit" }, bar), sum, pick, details);
-    cards.set(item.name, { pick, bar, sum, details, node });
+      el("strong", { textContent: item.name }), el("div", { className: "fit" }, bar), sum, says, el("label", { className: "password" }, "What is this?", pick), details);
+    cards.set(item.name, { pick, bar, sum, says, details, node });
     return node;
   });
 
@@ -79,5 +83,5 @@ async function askNames(choices, box, rerun) {
 
   redraw();
   box.append(el("p", { className: "dim", textContent: "Choose what each name is. Nothing is chosen for you." }),
-    ...nodes, count, save);
+    ...nodes, el("div", { className: "dock" }, count, save));
 }
