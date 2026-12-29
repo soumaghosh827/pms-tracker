@@ -1,5 +1,64 @@
 "use strict";
 
+// The open PMS's heading, with Rename and Delete. Both sit inside busy(), so nothing runs under them.
+function pmsHeading(screen, text) {
+  const row = el("div", { className: "manage" });
+  const title = el("h1", { textContent: text() });
+  const button = (textContent, onclick, className = "") =>
+    el("button", { type: "button", textContent, onclick, className });
+  const explain = (error) => error.includes("PermissionError")
+    ? "A file of this PMS is open. Close it (for example in Excel) and try again."
+    : MESSAGES.find(([part]) => error.includes(part))?.[1] ?? plain(error);
+  const close = (opener) => { say(""); row.replaceChildren(title, rename, remove); opener?.focus(); };
+
+  const rename = button("Rename", () => {
+    const input = el("input", { value: state.name, autocomplete: "off", ariaLabel: "PMS name" });
+    const form = el("form", { className: "manage" }, input,
+      el("button", { className: "main", textContent: "Save" }), button("Cancel", () => close(rename)));
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const name = input.value.trim();
+      busy(async () => {
+        const reply = await pywebview.api.rename_pms(state.pms, name);
+        if (reply.error) return say(explain(reply.error));
+        state.name = name;
+        title.textContent = text();
+        await side(screen); // redraws the sidebar only, so files picked on this screen stay
+        close();
+        say(reply.message);
+      });
+    };
+    form.onkeydown = (event) => { if (event.key === "Escape") close(rename); };
+    say("");
+    row.replaceChildren(form);
+    input.select();
+  });
+
+  const remove = button("Delete", () => {
+    const cancel = button("Cancel", () => close(remove));
+    const confirm = button(`Delete ${state.name}`, () => busy(async () => {
+      const name = state.name;
+      const reply = await pywebview.api.delete_pms(state.pms);
+      if (reply.error) return say(explain(reply.error));
+      // A new PMS can get this ID, so forget everything held for it.
+      Object.assign(state, { pms: null, name: "", undo: null });
+      Object.assign(chosen, { files: {}, filesFor: null, password: "", autoRun: false });
+      await show(homeScreen);
+      say(`${name} deleted. Its data was moved to data\\deleted.`);
+    }), "danger");
+    const card = el("div", { className: "card" },
+      el("p", { textContent: `Delete ${state.name}? Its statements, confirmed names and lots leave the app. A copy is kept in data\\deleted.` }),
+      el("div", { className: "manage" }, confirm, cancel));
+    card.onkeydown = (event) => { if (event.key === "Escape") close(remove); };
+    say("");
+    row.replaceChildren(title, card);
+    cancel.focus();
+  }, "danger");
+
+  row.append(title, rename, remove);
+  return row;
+}
+
 async function pmsScreen(box) {
   const view = await pywebview.api.pms_view(state.pms);
   const run = (await pywebview.api.quarter_status(chosen.fy, chosen.q))[state.pms];
@@ -8,7 +67,7 @@ async function pmsScreen(box) {
   const action = el("button", { type: "button", className: done ? "" : "main",
     textContent: done ? `Open ${quarterTitle()} results` : `Add ${quarterTitle()} statements`,
     onclick: () => show(done ? resultsScreen : addScreen) });
-  const title = el("h1", { textContent: state.name });
+  const title = pmsHeading(pmsScreen, () => state.name);
   if (view.error || !view.history.length) {
     box.append(back, title,
       el("p", { textContent: view.error ? plain(view.error)

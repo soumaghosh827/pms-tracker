@@ -13,6 +13,8 @@ const show = async (screen) => {
   const box = el("div", { className: "screen" });
   await screen(box);
   view.replaceChildren(box);
+  if (screen !== startScreen) state.back = screen;
+  document.body.classList.toggle("full", screen === startScreen); // no sidebar on the start screen
   const title = box.querySelector("h1"); // keyboard and screen readers start at the new screen
   if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
   scrollTo(0, 0);
@@ -30,12 +32,7 @@ async function side(screen) {
     el("small", { textContent: "Portfolios" }),
     ...list.map(([id, name]) => link(name, screen !== homeScreen && screen !== startScreen && state.pms === id,
       () => open(id, name, ready.has(id) ? pmsScreen : setupScreen))),
-    link("+ Add PMS", false, async () => {
-      await show(homeScreen);
-      const form = view.querySelector("form");
-      form.hidden = false;
-      form.querySelector("input").focus();
-    }));
+    link("+ Add PMS", false, openAdd));
 }
 
 const theme = (mode) => { document.documentElement.style.colorScheme = mode; };
@@ -59,6 +56,38 @@ async function open(id, name, screen) {
   }
   Object.assign(state, { pms: id, name });
   await show(screen);
+}
+
+// The Add PMS dialog, used by the sidebar, the empty overview and the start screen.
+function openAdd() {
+  const input = el("input", { autocomplete: "off" });
+  const error = el("p", { id: "add-error", className: "down", role: "alert" });
+  const save = el("button", { className: "main", textContent: "Add and set up" });
+  const cancel = el("button", { type: "button", textContent: "Cancel" });
+  const form = el("form", {}, el("h2", { textContent: "Add a PMS" }), el("label", {}, "PMS name", input), error,
+    el("p", { className: "dim", textContent: "Next, you set it up once with:" }),
+    el("ul", { className: "dim" }, el("li", { textContent: "the Holding Statement workbook" }),
+      el("li", { textContent: "the appraisal PDF of the same 31 March" })),
+    el("div", { className: "acts" }, cancel, save));
+  const dialog = el("dialog", { ariaLabel: "Add a PMS" }, form);
+  dialog.onclose = () => dialog.remove();
+  cancel.onclick = () => dialog.close();
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    save.disabled = true;
+    const reply = await pywebview.api.add_pms(input.value);
+    save.disabled = false;
+    if (reply.error) {
+      error.textContent = MESSAGES.find(([part]) => reply.error.includes(part))?.[1] ?? reply.error;
+      input.ariaInvalid = "true";
+      input.focus();
+      return;
+    }
+    dialog.close();
+    await open(reply.id, input.value.trim(), setupScreen);
+  };
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 // Status, button and destination for one PMS in the chosen quarter.
@@ -100,25 +129,9 @@ async function homeScreen(box) {
         onclick: () => open(id, name, screen) })));
   });
 
-  const input = el("input", { autocomplete: "off" });
-  const button = el("button", { textContent: "Add PMS" });
-  const form = el("form", { className: "card form", hidden: list.length > 0 }, el("label", {}, "New PMS name", input), button);
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    button.disabled = true;
-    const reply = await pywebview.api.add_pms(input.value);
-    button.disabled = false;
-    if (reply.error) {
-      const known = MESSAGES.find(([part]) => reply.error.includes(part));
-      say(known ? known[1] : reply.error);
-      input.focus();
-      return;
-    }
-    await open(reply.id, input.value.trim(), setupScreen);
-  };
-
   if (!list.length) {
-    box.append(el("h1", { textContent: "Add your first PMS" }), form);
+    box.append(el("h1", { textContent: "Add your first PMS" }),
+      el("button", { type: "button", className: "main", textContent: "Add PMS", onclick: openAdd }));
     return;
   }
   box.append(quarterPicker());
@@ -128,7 +141,7 @@ async function homeScreen(box) {
     figure("Short-term gain", totals[1]), figure("Notional gain", totals[2])));
   box.append(el("div", { className: "wide" }, el("table", { className: "nums home" },
     el("tr", {}, ...["PMS", "Long-term", "Short-term", "Notional", ""].map((h) => el("th", { textContent: h }))),
-    ...rows)), form);
+    ...rows)));
 }
 
 window.addEventListener("pywebviewready", async () => {

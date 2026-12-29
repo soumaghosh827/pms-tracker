@@ -52,25 +52,29 @@ function startScreen(box) {
   };
   stage.onclick = play;
 
-  const enter = el("button", { type: "button", className: "main", textContent: "Add your first PMS" });
-  enter.onclick = async () => {
-    await show(homeScreen);
-    view.querySelector("input")?.focus();
-  };
-  pywebview.api.pms_list().then((list) => { if (list.length) enter.textContent = "Go to your quarter"; });
+  const enter = el("button", { type: "button", className: "main big", textContent: "Add your first PMS" });
+  const need = el("p", { className: "need",
+    textContent: "Have ready: the Holding Statement workbook and the appraisal PDF of the same 31 March." });
+  let returning = false;
+  enter.onclick = () => (returning ? show(state.back || homeScreen) : openAdd());
+  pywebview.api.pms_list().then((list) => {
+    returning = list.length > 0;
+    if (returning) { enter.textContent = "Close"; need.textContent = ""; }
+  });
 
   box.append(el("div", { className: "start" },
     el("h1", { textContent: "Every gain, traced to its source." }),
+    el("p", { className: "lead", textContent: "Realised and notional gains for each PMS, every quarter, down to the lot." }),
+    enter,
+    need,
     stage,
     caption,
     el("p", { className: "key" },
       el("span", { className: "long-text", textContent: "\u25a0 Held over 12 months: long-term" }),
       el("span", { className: "warn", textContent: "\u25a0 12 months or less: short-term" })),
-    enter));
+    el("button", { type: "button", className: "link", textContent: "Play again", onclick: play })));
   play();
 }
 
-// The app name in the header opens this page again, except while something is running.
-document.getElementById("brand").onclick = () => {
-  if (!view.querySelector("input:disabled, select:disabled")) show(startScreen);
-};
+document.getElementById("brand").onclick = () => show(homeScreen);
+document.getElementById("how").onclick = () => show(startScreen);

@@ -111,6 +111,18 @@ class Api(SetupApi, NamesApi, SecuritiesApi):
         self._picked.clear()
 
     @safe
+    def rename_pms(self, pms, name):
+        self._store.rename_pms(int(pms), name)
+        return {"message": "Name saved."}
+
+    @safe
+    def delete_pms(self, pms):
+        self._store.delete_pms(int(pms))
+        self._picked.clear()
+        self._undo = self._before = None  # a new PMS can get this ID
+        return {"message": "PMS deleted."}
+
+    @safe
     def add_pms(self, name):
         return {"id": self._store.add_pms(name)}
 
@@ -214,7 +226,18 @@ def main():
 
     webview.create_window("PMS Gains", js_api=Api(Store(DATA)), width=1100, height=850,
                           **window_args(sys.argv[1:]))
-    webview.start(private_mode=False)  # remembers light or dark
+    import bottle  # pywebview's file server
+
+    static_file = bottle.static_file
+
+    def fresh_file(*args, **kwargs):
+        # pywebview's own no-cache header is lost, so old screen files would keep loading
+        reply = static_file(*args, **kwargs)
+        reply.set_header("Cache-Control", "no-store")
+        return reply
+
+    bottle.static_file = fresh_file
+    webview.start(private_mode=False)  # remembers light or dark  # remembers light or dark
 
 
 if __name__ == "__main__":

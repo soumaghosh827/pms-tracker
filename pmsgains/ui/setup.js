@@ -130,7 +130,7 @@ function setupScreen(box) {
 
   box.append(
     el("button", { type: "button", textContent: "Back to the quarter", onclick: () => show(homeScreen) }),
-    el("h1", { textContent: `Set up ${state.name}` }),
+    pmsHeading(setupScreen, () => `Set up ${state.name}`),
     el("p", { className: "dim", textContent: "Done once. Starting lots must be as at a 31 March." }),
     book,
     el("div", { className: "period" }, el("label", {}, "Sheet ", sheet), el("label", {}, "Lots ", atEnd), el("label", {}, "As at ", asAt)),

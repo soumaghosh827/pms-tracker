@@ -26,7 +26,9 @@ main { width: 100%; max-width: 76rem; margin: 0 auto; padding: 24px clamp(16px, 
 #side :focus-visible { outline-color: #4fc3b5; }
 #side #brand { font-weight: 600; font-size: 17px; margin-bottom: 12px; }
 #side small { display: block; color: #93a9b1; padding: 14px 14px 4px; }
-#side #theme { margin-top: auto; }
+#side #how { margin-top: auto; }
+body.full { display: block; }
+.full #side { display: none; }
 [hidden] { display: none !important; }
 .picker { display: flex; gap: 12px; align-items: center; }
 .picker h1 { font-weight: 600; font-size: 1.75rem; margin: 0; }
@@ -36,8 +38,21 @@ main { width: 100%; max-width: 76rem; margin: 0 auto; padding: 24px clamp(16px, 
 .home td, .home th { padding: 12px; vertical-align: middle; }
 .home td div { font-size: 13px; white-space: normal; }
 .home .sum td { font-weight: 600; border-top: 3px double var(--dim); }
-@media (max-width: 900px) { body { display: block; } #side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; } #links { display: flex; flex-wrap: wrap; } #side button { width: auto; } #side small { display: none; } #side #theme { margin: 0; } }
-.start { text-align: center; padding: 9vh 0; }
+@media (max-width: 900px) { body { display: block; } #side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; } #links { display: flex; flex-wrap: wrap; } #side button { width: auto; } #side small { display: none; } #side #how { margin: 0; } }
+.start { text-align: center; max-width: 44rem; margin: auto; padding: 4vh 0; }
+.start h1 { font-size: 2.25rem; margin: 0 0 8px; }
+.lead { color: var(--dim); margin: 0 0 24px; }
+.big { padding: 12px 24px; }
+.need { color: var(--dim); font-size: 13px; margin: 8px 0 0; min-height: 1.5em; }
+dialog { width: min(28rem, 92vw); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+dialog[open] { animation: in .2s ease-out; }
+dialog::backdrop { background: #0008; }
+dialog h2 { margin: 0 0 16px; }
+dialog input { display: block; width: 100%; margin-top: 4px; background: var(--bg); }
+dialog input[aria-invalid="true"] { border-color: var(--bad); }
+dialog ul { margin: 4px 0 0; padding-left: 20px; }
+#add-error { margin: 4px 0 0; min-height: 1.5em; font-size: 13px; }
+.acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
 #stage { position: relative; height: 200px; margin: 28px 0 6px; cursor: pointer; }
 #stage i { position: absolute; width: 1.9%; height: 14px; border-radius: 2px; background: var(--dim); opacity: 0; transition: background .5s; }
 #stage s { position: absolute; left: 40%; top: 0; height: 126px; border-left: 1px dashed var(--dim); opacity: 0; transition: opacity .6s; }
@@ -65,6 +80,10 @@ button:disabled { opacity: .45; cursor: default; }
 .head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
 .head h1 { margin: 8px 0; }
 h1:focus { outline: none; }
+.manage { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.manage h1 { margin: 8px 10px 8px 0; }
+.manage .card { flex-basis: 100%; margin: 0 0 12px; }
+.danger { color: var(--bad); }
 #msg { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 0; margin: 0; }
 #msg:empty { padding: 0; border: 0; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 18px 0; }

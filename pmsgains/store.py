@@ -47,6 +47,39 @@ class Store:
         with self._db() as db:
             return db.execute("INSERT INTO pms (name) VALUES (?)", (name.strip(),)).lastrowid
 
+    def rename_pms(self, pms: int, name: str) -> None:
+        if not name.strip():
+            raise ValueError("empty PMS name")
+        with self._db() as db:
+            if not db.execute("UPDATE pms SET name = ? WHERE id = ?", (name.strip(), pms)).rowcount:
+                raise ValueError("no such PMS")
+
+    def delete_pms(self, pms: int) -> Path:
+        """Remove a PMS. Its data is moved to data/deleted/, not destroyed."""
+        pms = int(pms)
+        if pms not in dict(self.pms_list()):
+            raise ValueError("no such PMS")
+        kept = self.folder / "deleted" / f"{dt.datetime.now():%Y%m%d-%H%M%S-%f}-pms{pms}"
+        kept.mkdir(parents=True)
+        shutil.copy2(self.folder / "pms.db", kept / "pms.db")
+        moved = []
+        try:
+            for part in (f"files/{pms}", f"runs/{pms}", f"setup/{pms}", f"typed_rates/{pms}.csv"):
+                source, target = self.folder / part, kept / part
+                if source.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    source.rename(target)
+                    moved.append((source, target))
+            with self._db() as db:
+                for table in ("files", "names", "lots", "actions"):
+                    db.execute(f"DELETE FROM {table} WHERE pms = ?", (pms,))
+                db.execute("DELETE FROM pms WHERE id = ?", (pms,))
+        except Exception:
+            for source, target in moved:  # all or nothing, e.g. a file is open in Excel
+                target.rename(source)
+            raise
+        return kept
+
     def pms_list(self) -> list[tuple[int, str]]:
         with self._db() as db:
             return db.execute("SELECT id, name FROM pms ORDER BY name").fetchall()
