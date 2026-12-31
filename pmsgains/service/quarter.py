@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from pmsgains.core.engine import run_quarters
 from pmsgains.core.models import BUY, OTHER, SELL, Lot, QuarterSpec, Split, Txn
 from pmsgains.core.quarters import fy_quarters
-from pmsgains.core.rules import cost_net, proceeds_net
+from pmsgains.core.rules import cost_net, dedup, proceeds_net
 from pmsgains.ledger.appraisal import is_cash, read_appraisal
 from pmsgains.ledger.mapper import load
 from pmsgains.ledger.register import Register, key
@@ -44,6 +44,8 @@ class QuarterRequest:
     appraisal: str | None = None
     choices: str | None = None
     extra: Callable[[QuarterSpec, Callable[[str], str]], list[Txn]] | None = None  # rows not in the statement
+    separate: frozenset[int] = frozenset()  # repeated statement rows confirmed as separate trades
+    same: frozenset[int] = frozenset()  # repeated statement rows confirmed as one trade listed twice
 
 
 @dataclass(frozen=True)
@@ -263,7 +265,7 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
 
     res = run_quarters([t for t in txns if t.security not in carried],
                        [l for l in lots if l.security not in carried], [q], rates,
-                       splits=splits, reversal_basis=a.basis)
+                       splits=splits, reversal_basis=a.basis, separate=a.separate)
     held = set(res.held) | carried
     closing = [l for l in res.closing if l.security not in carried] + [l for l in lots if l.security in carried]
     rows = res.quarters
@@ -272,7 +274,7 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
     odd = [t for t in trades if t.quantity and t.price and t.settlement_amount is not None
            and abs(t.settlement_amount - t.quantity * t.price) > AMOUNT_GAP * t.quantity * t.price]
     inside = [t for t in txns if q.start < t.date <= q.end and t.security not in carried
-              and t.quantity and t.settlement_amount is not None]
+              and t.quantity and t.settlement_amount is not None and t.source_row not in a.same]
     inside = [replace(t, side=BUY, price=0.0, settlement_amount=0.0, stt=0.0)
               if t.side == OTHER and t.description.strip().lower() == "bonus" else t for t in inside]
     bad = balance([l for l in lots if l.security not in carried], [t for t in inside if t.side != OTHER],
@@ -400,6 +402,20 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
           [[names[x.security], x.sale_date, x.quantity, x.proceeds_per_unit, x.sale_source, x.purchase_date,
             x.cost_per_unit, x.buy_source, round(x.gain, 2), x.term,
             None if x.reversal is None else round(x.reversal, 2), x.held, x.total_held] for x in res.realised])
+    pool = [t for t in txns if q.start < t.date <= q.end and t.security not in carried]
+
+    def alike(t):
+        return (t.security, t.date, t.side, t.quantity, t.price, t.settlement_amount, t.stt)
+
+    again = dedup(pool)[1]  # the second and later copies
+    extra_rows = {t.source_row for t in again}
+    asking = {alike(t) for t in again if t.source_row not in a.separate | a.same}
+    repeats = []
+    for number, what in enumerate(sorted(asking, key=str), start=1):
+        repeats += [[number, int(t.source_row in extra_rows), names[t.security], t.date, t.side, t.quantity,
+                     t.price, t.settlement_amount, t.source_row, t.source] for t in pool if alike(t) == what]
+    write(os.path.join(a.out, f"q{a.quarter}_repeats.csv"),
+          ["group", "extra", "security", "date", "side", "quantity", "price", "amount", "row", "source"], repeats)
     write(os.path.join(a.out, f"q{a.quarter}_missing_rates.csv"), ["security", "rate_date"],
           sorted([names[s], d] for s, d in res.rates_needed if s not in held and (s, d) not in rates))
     write(os.path.join(a.out, f"q{a.quarter}_checks.csv"), ["security", "issue", "row"],

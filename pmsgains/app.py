@@ -174,6 +174,11 @@ class Api(SetupApi, NamesApi, SecuritiesApi):
         return {"message": "Price saved."}
 
     @safe
+    def answer_repeats(self, pms, fy, quarter, answers):
+        flow.answer_repeats(self._store, int(pms), int(fy), int(quarter), answers)
+        return {"message": "Answers saved."}
+
+    @safe
     def quarter_status(self, fy, quarter):
         """{PMS ID: last run of this quarter, or None}."""
         end = fy_quarters(int(fy))[int(quarter) - 1].end

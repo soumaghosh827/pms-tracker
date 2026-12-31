@@ -84,7 +84,8 @@ def test_results_give_figures_rows_and_the_evidence_page(tmp_path, monkeypatch):
     assert found["run"]["figures"]["stcg"] == -2.0 and found["run"]["checks"] == [["x", 0]]
     assert found["rows"] == [{"security": "Abc", "ltcg": 5.0, "stcg": -2.0, "notional": None, "reversal": 0.0}]
     assert "evidence" in found["page"]
-    assert app.Api(store).results(1, 2026, 3) == {"run": None, "rows": [], "page": None, "sold": [], "missing": []}
+    assert app.Api(store).results(1, 2026, 3) == {"run": None, "rows": [], "page": None, "sold": [], "missing": [],
+                                                  "repeats": []}
 
 
 def test_pms_view_has_current_quarters_and_holdings_by_term(tmp_path, monkeypatch):

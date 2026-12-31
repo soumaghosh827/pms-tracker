@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import hashlib
 import json
 import math
 from dataclasses import dataclass
@@ -179,7 +180,11 @@ def results(store: Store, pms: int, fy: int, quarter: int) -> dict:
         if found.is_file():
             with open(found, newline="", encoding="utf-8") as f:
                 run["items"] = [r for r in csv.DictReader(f) if r["level"] != "4"]  # 4 is information only
-    return {"run": run, "rows": rows, "page": page, "sold": sold, "missing": missing}
+    repeats, listed = [], _status_file(store, pms, end).parent / f"q{quarter}_repeats.csv"
+    if run and run["status"] == "failed" and not run["stale"] and listed.is_file():
+        with open(listed, newline="", encoding="utf-8") as f:
+            repeats = list(csv.DictReader(f))
+    return {"run": run, "rows": rows, "page": page, "sold": sold, "missing": missing, "repeats": repeats}
 
 
 def pms_view(store: Store, pms: int) -> dict:
@@ -256,6 +261,33 @@ def run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal_
     return result
 
 
+def _answers_file(store: Store, pms: int) -> Path:
+    return store.folder / "repeats" / f"{pms}.json"
+
+
+def _answers(store: Store, pms: int) -> dict:
+    """{statement PDF fingerprint: {row: "separate" or "same"}}."""
+    path = _answers_file(store, pms)
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def answer_repeats(store: Store, pms: int, fy: int, quarter: int, answers: dict) -> None:
+    """answers: {group number: "separate" or "same"}, for the rows the last run listed."""
+    end = fy_quarters(fy)[quarter - 1].end
+    folder = _status_file(store, pms, end).parent
+    with open(folder / f"q{quarter}_repeats.csv", newline="", encoding="utf-8") as f:
+        rows = [r for r in csv.DictReader(f) if r["extra"] == "1"]
+    everything = _answers(store, pms)
+    mine = everything.setdefault((folder / "statement_id.txt").read_text(encoding="utf-8"), {})
+    for r in rows:
+        if answers.get(r["group"]) in ("separate", "same"):
+            mine[r["row"]] = answers[r["group"]]
+    path = _answers_file(store, pms)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(everything), encoding="utf-8")
+    mark_stale(store, pms, end)
+
+
 def _typed_rates(store: Store, pms: int) -> Path:
     return store.folder / "typed_rates" / f"{pms}.csv"
 
@@ -316,6 +348,10 @@ def _run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal
         if kind == "statement" and others:
             warnings.append(f"Statement has other table layouts, not read as trades: {', '.join(others)}")
 
+    digest = hashlib.sha256(Path(statement_pdf).read_bytes()).hexdigest()
+    (out / "statement_id.txt").write_text(digest, encoding="utf-8")
+    answered = _answers(store, pms).get(digest, {})
+
     progress("Calculation and checks")
     try:
         if actions:
@@ -324,7 +360,9 @@ def _run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal
         report = run_quarter(QuarterRequest(
             opening=str(opening), statement=str(sheets["statement"]), out=str(out), fy=fy, quarter=quarter,
             rates=tuple(rates), register=str(names), actions=None if actions is None else str(actions),
-            appraisal=str(sheets["appraisal"])))
+            appraisal=str(sheets["appraisal"]),
+            separate=frozenset(int(row) for row, choice in answered.items() if choice == "separate"),
+            same=frozenset(int(row) for row, choice in answered.items() if choice == "same")))
     except Stopped as e:
         return Outcome("stopped", str(e), review if review.is_file() else None, tuple(warnings), names=e.names)
 

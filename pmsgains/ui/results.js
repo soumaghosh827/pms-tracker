@@ -13,7 +13,7 @@ let openFor = ""; // the PMS and quarter whose security list is open
 let byName = false; // securities with a sale come first unless sorting by name
 
 async function resultsScreen(box) {
-  const { run, rows, page, sold, missing, error } = await pywebview.api.results(state.pms, chosen.fy, chosen.q);
+  const { run, rows, page, sold, missing, repeats, error } = await pywebview.api.results(state.pms, chosen.fy, chosen.q);
   const head = el("div", { className: "head" }, quarterPicker(resultsScreen));
   if (error || !run) {
     box.append(head, el("h2", { textContent: state.name }),
@@ -46,6 +46,7 @@ async function resultsScreen(box) {
       : `${run.message} Nothing was saved for the next quarter.` }));
   name.append(...(run.warnings || []).map((text) => el("p", { className: "warn", textContent: text })));
   if (missing.length) parts.push(ratesCard(missing));
+  if (repeats?.length) parts.push(repeatsCard(repeats));
   parts.push(...failed.map(check));
   if (run.items?.length) parts.push(el("section", { className: "panel" },
     el("h2", { textContent: "What to fix" }),
@@ -155,6 +156,48 @@ function securityTable(rows, sold, figures) {
   return [sheet];
 }
 
+// Runs the quarter again if both PDFs are still chosen; otherwise asks for them.
+async function runAgain(saved) {
+  const here = chosen.filesFor === `${state.pms}:${chosen.fy}:${chosen.q}`;
+  chosen.autoRun = Boolean(here && chosen.files.statement && chosen.files.appraisal);
+  const auto = chosen.autoRun;
+  await show(addScreen);
+  if (!auto) say(`${saved} Choose both PDFs and run the quarter.`);
+}
+
+// Identical trade rows. Only the user knows whether they are separate trades.
+function repeatsCard(rows) {
+  const groups = [...new Set(rows.map((r) => r.group))];
+  const number = (text) => money(text ? Number(text) : null);
+  const blocks = groups.map((group) => {
+    const same = rows.filter((r) => r.group === group), count = same.length;
+    const choice = (value, text) => el("p", {}, el("label", {},
+      el("input", { type: "radio", name: `repeat-${group}`, value, required: true }), ` ${text}`));
+    return el("div", {},
+      el("p", { textContent: `Same trade appears ${count === 2 ? "twice" : `${count} times`}: ${same[0].security}` }),
+      el("div", { className: "wide" }, el("table", { className: "nums" },
+        el("tr", {}, ...["Date", "Side", "Quantity", "Price", "Amount", "Row"].map((t) => el("th", { textContent: t }))),
+        ...same.map((r) => el("tr", {}, ...[showDay(r.date), r.side === "buy" ? "Buy" : r.side === "sell" ? "Sell" : r.side,
+          r.quantity, number(r.price), number(r.amount), r.row].map((t) => el("td", { textContent: t })))))),
+      choice("separate", count === 2 ? "Two separate trades" : `${count} separate trades`),
+      choice("same", `One trade, listed ${count === 2 ? "twice" : `${count} times`}`));
+  });
+  const form = el("form", { className: "card" }, ...blocks,
+    el("p", {}, el("button", { className: "main", textContent: "Save and run again" })));
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const answers = Object.fromEntries(groups.map((g) => [g, form.querySelector(`[name="repeat-${g}"]:checked`).value]));
+    let saved = false;
+    await busy(async () => {
+      const reply = await pywebview.api.answer_repeats(state.pms, chosen.fy, chosen.q, answers);
+      if (reply.error) return say(plain(reply.error));
+      saved = true;
+    });
+    if (saved) await runAgain("Answers saved.");
+  };
+  return form;
+}
+
 // Prices a failed run could not find. Each is saved with where it came from.
 function ratesCard(missing) {
   const fields = missing.map(({ security, day }) => {
@@ -178,12 +221,7 @@ function ratesCard(missing) {
       }
       saved = true;
     });
-    if (!saved) return;
-    const here = chosen.filesFor === `${state.pms}:${chosen.fy}:${chosen.q}`;
-    chosen.autoRun = Boolean(here && chosen.files.statement && chosen.files.appraisal);
-    const auto = chosen.autoRun;
-    await show(addScreen);
-    if (!auto) say("Price saved. Choose both PDFs and run the quarter.");
+    if (saved) await runAgain("Price saved.");
   };
   return form;
 }

@@ -21,11 +21,15 @@ def bonus_as_buy(t: Txn) -> Txn:
 def run_quarters(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                  rates: Mapping[tuple[str, dt.date], float],
                  keep_duplicates: bool = False, long_months: int = 12, splits: list[Split] | None = None,
-                 reversal_basis: str = "quarter") -> EngineResult:
+                 reversal_basis: str = "quarter", separate: frozenset[int] = frozenset()) -> EngineResult:
     txns = [bonus_as_buy(t) for t in txns]
     kept, dropped = dedup(txns)
-    note = "exact duplicate row " + ("KEPT" if keep_duplicates else "excluded")
-    flags = [Flag(note, t.security, t.date, f"statement row {t.source_row}") for t in dropped]
+    if keep_duplicates:
+        kept = txns
+    else:  # separate: statement rows the user confirmed as real trades
+        kept = kept + [t for t in dropped if t.source_row in separate]
+    flags = [Flag("exact duplicate row " + ("KEPT" if keep_duplicates or t.source_row in separate else "excluded"),
+                  t.security, t.date, f"statement row {t.source_row}") for t in dropped]
 
     start, end = quarters[0].start, quarters[-1].end
     first = quarters[0].end
@@ -33,7 +37,7 @@ def run_quarters(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec
     fy_first, fy_last = dt.date(year, 4, 1), dt.date(year + 1, 3, 31)
 
     clean: list[Txn] = []
-    for t in (txns if keep_duplicates else kept):
+    for t in kept:
         if not fy_first <= t.date <= fy_last:
             flags.append(Flag("date outside the financial year", t.security, t.date,
                               f"statement row {t.source_row}", holds=True))
