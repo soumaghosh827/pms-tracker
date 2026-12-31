@@ -6,8 +6,9 @@ from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import replace
 
-from .models import BUY, EngineResult, Flag, Lot, QuarterRow, QuarterSpec, RealisedLine, Split, Txn
+from .models import BUY, EngineResult, Flag, Lot, QuarterRow, QuarterSpec, RealisedLine, Split, Transfer, Txn
 from .rules import cost_net, is_long, proceeds_net
+from .transfer import apply, queue_order
 
 EPS = 1e-9
 OVERSELL = "oversell: sale larger than quantity held"
@@ -33,15 +34,16 @@ def _split(lots: list[Lot], ratio: float, day: dt.date) -> None:
 def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
              rates: Mapping[tuple[str, dt.date], float],
              pre_held: frozenset[str] | set[str] = frozenset(), long_months: int = 12, splits: list[Split] | None = None,
-             reversal_basis: str = "quarter") -> EngineResult:
+             reversal_basis: str = "quarter", corrections: Mapping[str, Transfer] | None = None) -> EngineResult:
     """reversal_basis: "quarter" reverses at the previous quarter-end rate, "year" at the 31 Mar rate."""
     if reversal_basis not in ("quarter", "year"):
         raise ValueError(f"unknown reversal basis: {reversal_basis}")
     result = EngineResult(held={s: {"held before matching"} for s in pre_held})
     lots_by: defaultdict[str, list[Lot]] = defaultdict(list)
     txns_by: defaultdict[str, list[Txn]] = defaultdict(list)
+    corrections = corrections or {}
     for l in opening:
-        lots_by[l.security].append(l)
+        lots_by[l.security] += apply(l, corrections)
     for t in txns:
         txns_by[t.security].append(t)
 
@@ -50,8 +52,8 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
         if sec in pre_held:
             result.closing += [replace(l) for l in original]
             continue
-        # Copies, kept in date order. The sort is stable, so ties keep arrival order.
-        book = sorted((replace(l) for l in original), key=lambda l: l.purchase_date)
+        # Copies, kept in sale order. The sort is stable, so ties keep arrival order.
+        book = sorted((replace(l) for l in original), key=queue_order)
         events = sorted(txns_by.get(sec, []), key=lambda t: (t.date, t.side != BUY, t.source_row))
         lines: list[RealisedLine] = []
         rows: list[QuarterRow] = []
@@ -72,7 +74,7 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                 for s in splits or []:  # splits since 31 Mar, before this quarter
                     if s.security == sec and base_date < s.date <= q.start and base_rate is not None:
                         base_rate /= s.ratio
-                if any(l.purchase_date <= base_date for l in book):
+                if any((l.entry_date or l.purchase_date) <= base_date for l in book):
                     needed.add((sec, base_date))
             due = sorted((s for s in splits or [] if s.security == sec and q.start < s.date <= q.end),
                          key=lambda s: s.date)
@@ -89,11 +91,12 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                     _split(book, ratio, split.date)
                     base_rate = None if base_rate is None else base_rate / ratio
                 if t.side == BUY:
-                    book.append(Lot(sec, t.date, t.quantity, cost_net(t) / t.quantity, source=t.source))
+                    bought = Lot(sec, t.date, t.quantity, cost_net(t) / t.quantity, source=t.source)
+                    book += apply(bought, corrections)
+                    book.sort(key=queue_order)
                     continue
                 price, need = proceeds_net(t) / t.quantity, t.quantity
                 total = sum(l.remaining for l in book)
-                # Buys arrive in date order and opening lots are older, so the book stays FIFO.
                 for l in book:
                     if need <= EPS:
                         break
@@ -107,7 +110,7 @@ def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
                     else:
                         stcg += gain
                     line_reversal = None
-                    if l.purchase_date <= base_date:
+                    if (l.entry_date or l.purchase_date) <= base_date:
                         if base_rate is None:
                             reversal = None
                         else:

@@ -29,10 +29,27 @@ class Lot:
     unit_cost: float | None
     remaining: float | None = None
     source: str = ""  # where the lot came from, plus later splits
+    # Set only on transferred shares that were corrected; purchase_date is then the real purchase.
+    entry_date: dt.date | None = None  # when the shares entered the PMS
+    order_date: dt.date | None = None  # which date places the lot in the sale queue
 
     def __post_init__(self) -> None:
         if self.remaining is None:
             self.remaining = self.quantity
+
+
+@dataclass(frozen=True)
+class TransferRow:
+    bought: dt.date
+    quantity: float
+    rate: float  # cost per share
+
+
+@dataclass(frozen=True)
+class Transfer:
+    """The user's correction for shares they moved into the PMS."""
+    rows: tuple[TransferRow, ...]
+    order_by: str = "entry"  # "entry" (date they entered the PMS) or "purchase"
 
 
 @dataclass(frozen=True)
