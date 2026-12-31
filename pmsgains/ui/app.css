@@ -168,17 +168,27 @@ main:has(#msg:not(:empty)) .dock { bottom: 46px; }
 .sums { display: flex; flex-wrap: wrap; gap: 28px; margin: 10px 0; color: var(--dim); font-size: 13px; }
 .sums strong { display: block; font-size: 1.3rem; font-weight: 500; color: var(--text); }
 
-h2 { font-size: 1.4rem; font-weight: 600; margin: 18px 0 4px; }
+h2 { font-size: 1.4rem; font-weight: 600; margin: 16px 0 4px; }
 .figs .apart { border-left: 1px solid var(--line); padding-left: 34px; } .figs .apart strong { font-size: 1.4rem; line-height: 2.6rem; }
 .split.share { height: 8px; max-width: 28rem; margin-bottom: 4px; } p.key { margin: 0 0 20px; font-size: 13px; }
 @media (max-width: 900px) { .figs .apart { border: 0; padding: 0; } }
 
 .name { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; } .name p { margin: 0; }
 .name details[open] { flex-basis: 100%; }
-.stuck { position: sticky; top: 0; z-index: 2; background: var(--bg); margin: 8px 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .securities td:last-child, .securities th:last-child { border-left: 1px solid var(--line); }
 @media (min-width: 901px) { .wide:has(.securities) { overflow: visible; } .securities th { position: sticky; top: var(--stuck, 0px); background: var(--panel); z-index: 1; } }
-@media (max-width: 900px) { .stuck { gap: 8px 20px; } .stuck strong { font-size: 1.25rem; } }
+/* Sticky headers that shrink on scroll. --p goes from 0 (full size) to 1 (compact). */
+.shrink { --p: 0; text-rendering: geometricPrecision; position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid color-mix(in srgb, var(--line) calc(var(--p) * 100%), transparent); }
+.shrink-gap { border-top: 1px solid transparent; margin-top: -1px; }
+.trace-head { padding: calc(4px + 8px * var(--p)) 0; }
+.trace-head button { font-size: calc(15px - 2px * var(--p)); padding: calc(6px - 4px * var(--p)) 14px; }
+.trace-head h1 { font-size: calc(2rem - .75rem * var(--p)); margin: calc(16px - 8px * var(--p)) 0 0; }
+.shrink-gap + p { margin: 0 0 24px; }
+.figs.stuck { gap: 0 34px; margin: 0; padding: 12px 0; font-size: calc(15px - 2.5px * var(--p)); }
+.stuck .where { flex-basis: 100%; height: calc(24px * var(--p)); overflow: hidden; opacity: var(--p); color: var(--text); font-weight: 600; }
+.stuck strong { font-size: calc(1.9rem - .75rem * var(--p)); }
+.stuck .apart strong { font-size: calc(1.4rem - .25rem * var(--p)); line-height: calc(2.6rem - .8rem * var(--p)); }
+@media (max-width: 900px) { .figs.stuck { gap: 0 20px; } }
 
 .sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-top: 12px; }
 .sheet table.securities { margin: 0; border: 0; background: none; }

@@ -66,7 +66,7 @@ async function traceScreen(box, security) {
   });
 
   const lots = sales.flatMap((s) => s.lots);
-  box.append(back, title,
+  box.append(el("div", { className: "shrink trace-head" }, back, title),
     text("p", "Select a sale to see which purchases it used.", "dim"),
     el("div", { className: "trace-row heads" }, el("span"), text("span", "Sold on"), num("Shares"),
       num("Sale price per share"), num("Gain or loss")),

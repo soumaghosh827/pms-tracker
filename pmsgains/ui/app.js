@@ -13,6 +13,7 @@ const show = async (screen) => {
   const box = el("div", { className: "screen" });
   await screen(box);
   view.replaceChildren(box);
+  box.querySelectorAll(".shrink").forEach(shrinkOnScroll);
   if (screen !== startScreen) state.back = screen;
   document.body.classList.toggle("full", screen === startScreen); // no sidebar on the start screen
   const title = box.querySelector("h1"); // keyboard and screen readers start at the new screen
@@ -20,6 +21,47 @@ const show = async (screen) => {
   scrollTo(0, 0);
   await side(screen);
 };
+
+// A sticky header that shrinks as it reaches the top. CSS reads --p: 0 is full size, 1 is compact.
+function shrinkOnScroll(bar) {
+  const mark = el("div"); // stays where the bar starts
+  const gap = el("div", { className: "shrink-gap" }); // gives back the height the bar loses, so the page never jumps
+  bar.before(mark);
+  bar.after(gap);
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const height = () => bar.getBoundingClientRect().height; // not rounded, or the page shivers by a pixel
+  let full = height(), shown = 0, frame = 0, last = 0;
+  const target = () => {
+    const past = -mark.getBoundingClientRect().top;
+    return still.matches ? Number(past > 0) : Math.min(1, Math.max(0, past / 90));
+  };
+  const paint = (p) => {
+    shown = p;
+    bar.style.setProperty("--p", p);
+    gap.style.height = `${Math.max(0, full - height())}px`;
+  };
+  // Glides to the size the scroll position asks for, so one turn of the mouse wheel never jumps.
+  const glide = (now) => {
+    const goal = target();
+    const step = 1 - Math.exp(-Math.max(0, now - last) / 70);
+    last = now;
+    const next = still.matches || Math.abs(goal - shown) < 0.005 ? goal : shown + (goal - shown) * step;
+    paint(next);
+    frame = next === goal ? 0 : requestAnimationFrame(glide);
+  };
+  const wake = () => {
+    if (!bar.isConnected) { removeEventListener("scroll", wake); removeEventListener("resize", measure); return; }
+    if (!frame) { last = performance.now(); frame = requestAnimationFrame(glide); }
+  };
+  const measure = () => {
+    paint(0);
+    full = height();
+    wake();
+  };
+  addEventListener("scroll", wake, { passive: true });
+  addEventListener("resize", measure);
+  paint(0);
+}
 
 // The sidebar. It is inert while Python works (see busy), so the PMS cannot change under a run.
 async function side(screen) {

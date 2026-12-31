@@ -61,7 +61,8 @@ async function resultsScreen(box) {
       el("p", { textContent: "✓ Every security name is confirmed" }), ...ok.map(check)));
     const reversal = figure("Notional reversal", f.reversal);
     reversal.className = "apart";
-    parts.push(el("div", { className: "figs stuck" }, figure("Long-term gain", f.ltcg),
+    const where = el("span", { className: "where", textContent: `${state.name} · ${quarterTitle()}` });
+    parts.push(el("div", { className: "figs stuck shrink" }, where, figure("Long-term gain", f.ltcg),
       figure("Short-term gain", f.stcg), figure("Notional gain", f.notional_end), reversal));
     // A share bar only makes sense when neither side is a loss.
     if (f.ltcg >= 0 && f.stcg >= 0 && f.ltcg + f.stcg > 0) {
