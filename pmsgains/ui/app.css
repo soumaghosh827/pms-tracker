@@ -16,6 +16,7 @@
 }
 
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; } /* the page keeps its width when a scrollbar appears */
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 "Plex", system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 body { display: grid; grid-template-columns: 15rem minmax(0, 1fr); min-height: 100vh; }
 main { width: 100%; max-width: 76rem; margin: 0 auto; padding: 24px clamp(16px, 3vw, 48px); }
@@ -129,7 +130,7 @@ summary { cursor: pointer; padding: 6px 0; }
 .trace-row .r, .lot .r { text-align: right; }
 .trace-row.heads { color: var(--dim); border-bottom: 1px solid var(--edge); }
 .trace-row.all { font-weight: 600; }
-.sale { border-bottom: 1px solid var(--line); }
+.sale { border: 1px solid transparent; border-bottom-color: var(--line); }
 .sale[open] { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; margin: 8px 0; }
 .sale > summary:hover, .lot summary:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .bought { padding: 0 14px 6px 2.5rem; }
