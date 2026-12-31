@@ -33,10 +33,13 @@ function shrinkOnScroll(bar) {
   let full = height(), shown = 0, frame = 0, last = 0;
   const target = () => {
     const past = -mark.getBoundingClientRect().top;
-    return still.matches ? Number(past > 0) : Math.min(1, Math.max(0, past / 90));
+    const room = document.documentElement.scrollHeight - innerHeight - (mark.getBoundingClientRect().top + scrollY);
+    const span = Math.min(90, Math.max(30, room)); // a short page finishes shrinking at its bottom
+    return still.matches ? Number(past > 0) : Math.min(1, Math.max(0, past / span));
   };
   const paint = (p) => {
     shown = p;
+    gap.style.height = `${full}px`; // stops the page getting shorter while the bar is measured
     bar.style.setProperty("--p", p);
     gap.style.height = `${Math.max(0, full - height())}px`;
   };

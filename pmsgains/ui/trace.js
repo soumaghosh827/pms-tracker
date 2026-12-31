@@ -47,11 +47,13 @@ async function traceScreen(box, security) {
         el("div", {}, bar, text("small", from)),
         amount(lot.gain)),
       el("div", { className: "detail" },
-        text("p", `Sale amount ${money(cost + lot.gain)} − cost ${money(cost)} = ${word(lot.gain)} ${money(Math.abs(lot.gain))}`),
+        text("p", `Sale amount ${money(cost + lot.gain)} (${used} × ${money(sale.rate)}) − cost ${money(cost)} (${used} × ${money(lot.cost)}) = ${word(lot.gain)} ${money(Math.abs(lot.gain))}`),
         source("Purchase found in", lot.source),
         source("Sale found in", sale.source)));
   };
 
+  const heads = el("div", { className: "trace-row heads" }, el("span"), text("span", "Sold on"), num("Shares"),
+    num("Sale price per share"), num("Gain or loss"));
   const rows = sales.map((sale, i) => {
     const sold = +sum(sale.lots, "quantity").toFixed(3);
     const total = sale.lots[0].total; // not recorded for quarters run earlier
@@ -62,15 +64,21 @@ async function traceScreen(box, security) {
         text("p", `${total ? `${count(total)} shares held before this sale, ${count(+(total - sold).toFixed(3))} after. ` : ""}Oldest purchases are used first.`, "dim"),
         ...sale.lots.map((lot) => purchase(sale, lot, sold))));
     node.name = "sale"; // opening one sale closes the others
+    node.ontoggle = () => { // bring the opened sale out from under the sticky headings
+      const covered = node.open ? heads.getBoundingClientRect().bottom - node.getBoundingClientRect().top : 0;
+      if (covered > 0) scrollBy(0, -covered - 8);
+    };
     return node;
   });
 
   const lots = sales.flatMap((s) => s.lots);
   box.append(el("div", { className: "shrink trace-head" }, back, title),
     text("p", "Select a sale to see which purchases it used.", "dim"),
-    el("div", { className: "trace-row heads" }, el("span"), text("span", "Sold on"), num("Shares"),
-      num("Sale price per share"), num("Gain or loss")),
+    heads,
     ...rows,
     el("div", { className: "trace-row all" }, el("span"), text("span", `${sales.length} ${sales.length > 1 ? "sales" : "sale"} this quarter`),
       num(count(+sum(lots, "quantity").toFixed(3))), el("span"), amount(sum(lots, "gain"))));
+  const head = box.querySelector(".trace-head");
+  new ResizeObserver(() => box.style.setProperty("--stuck", `${head.getBoundingClientRect().height}px`))
+    .observe(head, { box: "border-box" });
 }
