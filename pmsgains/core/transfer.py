@@ -1,6 +1,7 @@
 """Corrections for shares moved into a PMS: real purchase dates and rates, PMS entry date kept."""
 from __future__ import annotations
 
+import datetime as dt
 from collections.abc import Mapping
 
 from .models import Lot, Transfer
@@ -11,9 +12,9 @@ def queue_order(lot: Lot) -> tuple:
     return lot.order_date or lot.purchase_date, lot.purchase_date
 
 
-def apply(lot: Lot, corrections: Mapping[str, Transfer]) -> list[Lot]:
+def apply(lot: Lot, corrections: Mapping[tuple[str, dt.date], Transfer]) -> list[Lot]:
     """The lots that replace this one. A lot already corrected in an earlier quarter is left as it is."""
-    fix = corrections.get(lot.source)
+    fix = corrections.get((lot.source, lot.purchase_date))
     if fix is None or lot.entry_date is not None:
         return [lot]
     entered = lot.purchase_date

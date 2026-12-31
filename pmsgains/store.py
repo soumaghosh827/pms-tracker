@@ -3,13 +3,16 @@ import contextlib
 import csv
 import datetime as dt
 import hashlib
+import json
 import shutil
 import sqlite3
 from pathlib import Path
 
+from pmsgains.core.models import Transfer, TransferRow
 from pmsgains.ledger.register import Register
 
-LOT_COLUMNS = ["security", "purchase_date", "quantity", "cost_per_unit", "status", "source"]
+LOT_COLUMNS = ["security", "purchase_date", "quantity", "cost_per_unit", "status", "source", "entry_date",
+               "order_date"]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS pms (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
@@ -17,7 +20,10 @@ CREATE TABLE IF NOT EXISTS files (pms INTEGER NOT NULL, kind TEXT NOT NULL, quar
     sha TEXT NOT NULL, path TEXT NOT NULL, UNIQUE (pms, kind, quarter_end, sha));
 CREATE TABLE IF NOT EXISTS names (pms INTEGER NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, note TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS lots (pms INTEGER NOT NULL, quarter_end TEXT NOT NULL, security TEXT, purchase_date TEXT,
-    quantity TEXT, cost_per_unit TEXT, status TEXT, source TEXT);
+    quantity TEXT, cost_per_unit TEXT, status TEXT, source TEXT, entry_date TEXT, order_date TEXT);
+CREATE TABLE IF NOT EXISTS transfers (id INTEGER PRIMARY KEY, pms INTEGER NOT NULL, lot_source TEXT NOT NULL,
+    entered TEXT NOT NULL, order_by TEXT NOT NULL, rows TEXT NOT NULL, note TEXT NOT NULL, added TEXT NOT NULL,
+    UNIQUE (pms, lot_source, entered));
 CREATE TABLE IF NOT EXISTS actions (id INTEGER PRIMARY KEY, pms INTEGER NOT NULL, quarter_end TEXT NOT NULL,
     security TEXT NOT NULL, type TEXT NOT NULL, date TEXT NOT NULL, value REAL NOT NULL, added TEXT NOT NULL,
     UNIQUE (pms, security, type, date));
@@ -30,6 +36,10 @@ class Store:
         self.folder.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
             db.executescript(SCHEMA)
+            have = {r[1] for r in db.execute("PRAGMA table_info(lots)")}
+            for column in ("entry_date", "order_date"):  # databases made before transfer corrections
+                if column not in have:
+                    db.execute(f"ALTER TABLE lots ADD COLUMN {column} TEXT")
 
     @contextlib.contextmanager
     def _db(self):
@@ -71,7 +81,7 @@ class Store:
                     source.rename(target)
                     moved.append((source, target))
             with self._db() as db:
-                for table in ("files", "names", "lots", "actions"):
+                for table in ("files", "names", "lots", "actions", "transfers"):
                     db.execute(f"DELETE FROM {table} WHERE pms = ?", (pms,))
                 db.execute("DELETE FROM pms WHERE id = ?", (pms,))
         except Exception:
@@ -123,6 +133,31 @@ class Store:
         with self._db() as db:
             db.execute("DELETE FROM actions WHERE pms = ? AND id = ?", (pms, entry))
 
+    def save_transfer(self, pms: int, source: str, entered: str, order_by: str, rows: list, note: str) -> None:
+        """One correction per purchase. Saving it again replaces it."""
+        with self._db() as db:
+            db.execute("INSERT OR REPLACE INTO transfers (pms, lot_source, entered, order_by, rows, note, added) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (pms, source, entered, order_by, json.dumps(rows), note, dt.date.today().isoformat()))
+
+    def transfers(self, pms: int) -> list[dict]:
+        keys = ("id", "source", "entered", "order_by", "rows", "note", "added")
+        with self._db() as db:
+            found = db.execute("SELECT id, lot_source, entered, order_by, rows, note, added FROM transfers "
+                               "WHERE pms = ? ORDER BY id", (pms,)).fetchall()
+        return [{**dict(zip(keys, r)), "rows": json.loads(r[4])} for r in found]
+
+    def corrections(self, pms: int) -> dict:
+        """The saved corrections in the form the calculation takes."""
+        return {(t["source"], dt.date.fromisoformat(t["entered"])):
+                Transfer(tuple(TransferRow(dt.date.fromisoformat(r["bought"]), r["quantity"], r["rate"])
+                               for r in t["rows"]), t["order_by"])
+                for t in self.transfers(pms)}
+
+    def remove_transfer(self, pms: int, transfer: int) -> None:
+        with self._db() as db:
+            db.execute("DELETE FROM transfers WHERE pms = ? AND id = ?", (pms, transfer))
+
     def save_register(self, pms: int, register: Register) -> None:
         with self._db() as db:
             db.execute("DELETE FROM names WHERE pms = ?", (pms,))
@@ -141,7 +176,7 @@ class Store:
         end = quarter_end.isoformat()
         with self._db() as db:
             db.execute("DELETE FROM lots WHERE pms = ? AND quarter_end = ?", (pms, end))
-            db.executemany("INSERT INTO lots VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            db.executemany(f"INSERT INTO lots VALUES ({', '.join('?' * (len(LOT_COLUMNS) + 2))})",
                            [(pms, end, *(r.get(c) or "" for c in LOT_COLUMNS)) for r in rows])
         return len(rows)
 

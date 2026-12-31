@@ -22,7 +22,7 @@ def run_quarters(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec
                  rates: Mapping[tuple[str, dt.date], float],
                  keep_duplicates: bool = False, long_months: int = 12, splits: list[Split] | None = None,
                  reversal_basis: str = "quarter", separate: frozenset[int] = frozenset(),
-                 corrections: Mapping[str, Transfer] | None = None) -> EngineResult:
+                 corrections: Mapping[tuple[str, dt.date], Transfer] | None = None) -> EngineResult:
     txns = [bonus_as_buy(t) for t in txns]
     kept, dropped = dedup(txns)
     if keep_duplicates:

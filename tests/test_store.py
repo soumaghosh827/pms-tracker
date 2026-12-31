@@ -41,7 +41,7 @@ def test_register_round_trip_keeps_order_per_pms(tmp_path):
 
 def test_closing_lots_open_the_next_quarter(tmp_path):
     store = Store(tmp_path)
-    text = HEAD + "Abc,2025-01-01,10.0,100.5,ok,open.csv row 2\n"
+    text = HEAD + "Abc,2025-01-01,10.0,100.5,ok,open.csv row 2,,\n"
     (tmp_path / "c.csv").write_text(text)
     assert store.save_closing(1, END, tmp_path / "c.csv") == 1
     assert store.save_closing(1, END, tmp_path / "c.csv") == 1  # rerun does not double

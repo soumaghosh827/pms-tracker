@@ -18,6 +18,12 @@ The rules behind the calculations. It replaces Rule Book v1.2 and the online rul
 | Build the live opening register by rolling FY25-26 forward from the statements, not from Main Sheet 26-27, which does not reconcile. | Confirmed (v1.2 check) |
 | FIFO matches the workbook’s FY25-26 Q2 to Q4 realised gains on 31 of 31 security-quarters (held securities excluded). (P1) | Confirmed with the old engine |
 
+| Shares you moved into a PMS can be corrected: real purchase date, shares and rate, with a source. Gain and long or short term use these. PMS figures are kept and the correction can be removed. | Stated. In code; no screen yet |
+| Corrected shares keep their PMS entry date. By default it sets the sale order; you may choose the purchase date instead. | Stated. Entry-date order follows CBDT Circular 768; CA to confirm under the 2025 Act. |
+| Rows from one transfer with the same sale-order date are sold oldest purchase first. | Provisional. CA to confirm. |
+| Notional reversal for corrected shares follows the PMS entry date: none for shares that entered after 31 March. | Provisional |
+| A quarter cannot run until the previous quarter's latest run has passed and is current. | In code |
+
 ## Amounts
 
 | Rule | Status |
@@ -136,6 +142,7 @@ Each setting should be held per PMS with an effective-from date. A new option th
 | 24 Dec 2026 | Added the appraisal match rule for a quarter run. |
 | 24 Dec 2026 | Added the app rules for name confirmation and typed splits and bonuses. |
 | 28 Dec 2026 | Added the app rule for correcting a wrong name. |
+| 31 Dec 2026 | Added the rules for correcting transferred shares. |
 
 ## Code defaults
 

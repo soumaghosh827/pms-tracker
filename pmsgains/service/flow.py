@@ -9,8 +9,10 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+from pmsgains.core.models import Lot, Transfer, TransferRow
 from pmsgains.core.quarters import fy_quarters
 from pmsgains.core.rules import is_long
+from pmsgains.core.transfer import apply
 from pmsgains.ledger.appraisal import is_cash, read_appraisal
 from pmsgains.ledger.register import Register
 from pmsgains.service.extract import extract
@@ -231,6 +233,63 @@ def pms_view(store: Store, pms: int) -> dict:
             "gains": gains, "turns": turns}
 
 
+def purchases(store: Store, pms: int) -> dict:
+    """Every purchase as the PMS shows it, with any correction and the quarters a change would affect."""
+    runs, missing = [], []
+    for path in sorted((store.folder / "runs" / str(pms)).glob("*/status.json")):
+        end = dt.date.fromisoformat(path.parent.name)
+        record = path.parent / f"q{(end.month // 3 + 2) % 4 + 1}_purchases.csv"
+        runs.append((end, record))
+        run = saved(store, pms, end)
+        if not record.is_file() and run and run["status"] != "stopped":
+            missing.append(end.isoformat())
+    if missing:  # without the first record, a part-sold lot would look like the whole purchase
+        return {"purchases": [], "run_again": missing}
+    fixes = {(t["source"], t["entered"]): t for t in store.transfers(pms)}
+    found = {}
+    for end, record in runs:
+        if not record.is_file():
+            continue
+        with open(record, newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                key = (r["source"].split("; split x")[0], r["entered"])
+                found.setdefault(key, {
+                    "security": r["security"], "source": key[0], "entered": key[1],
+                    "quantity": float(r["quantity"]), "rate": float(r["cost_per_unit"]),
+                    "reruns": [e.isoformat() for e, _ in runs if e >= end], "correction": fixes.get(key)})
+    return {"purchases": sorted(found.values(), key=lambda p: (p["security"].lower(), p["entered"])),
+            "run_again": []}
+
+
+def save_transfer(store: Store, pms: int, source: str, entered: str, rows, order_by: str, note: str) -> None:
+    """Correct the purchase date and rate of shares moved into the PMS. The PMS figures are kept."""
+    note = str(note).strip()
+    if not note:
+        raise ValueError("Say where the date and rate come from.")
+    found = next((p for p in purchases(store, pms)["purchases"]
+                  if (p["source"], p["entered"]) == (source, entered)), None)
+    if found is None:
+        raise ValueError("That purchase was not found. Run the quarter again.")
+    clean = [{"bought": dt.date.fromisoformat(r["bought"]).isoformat(), "quantity": float(r["quantity"]),
+              "rate": float(r["rate"])} for r in rows]
+    if not all(math.isfinite(r["quantity"]) and math.isfinite(r["rate"]) for r in clean):
+        raise ValueError("Shares and rate must be numbers.")
+    day = dt.date.fromisoformat(entered)
+    fix = Transfer(tuple(TransferRow(dt.date.fromisoformat(r["bought"]), r["quantity"], r["rate"])
+                         for r in clean), order_by)
+    apply(Lot(found["security"], day, found["quantity"], found["rate"], source=source),
+          {(source, day): fix})  # refuses a correction that cannot fit
+    store.save_transfer(pms, source, entered, order_by, clean, note)
+    mark_stale(store, pms, dt.date.fromisoformat(found["reruns"][0]))
+
+
+def remove_transfer(store: Store, pms: int, transfer: int) -> None:
+    found = next((p for p in purchases(store, pms)["purchases"]
+                  if p["correction"] and p["correction"]["id"] == transfer), None)
+    store.remove_transfer(pms, transfer)
+    mark_stale(store, pms, dt.date.fromisoformat(found["reruns"][0]) if found else None)
+
+
 def mark_stale(store: Store, pms: int, since: dt.date | None = None) -> None:
     """Something changed after these runs: they must be run again."""
     for path in (store.folder / "runs" / str(pms)).glob("*/status.json"):
@@ -320,6 +379,11 @@ def _run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal
     review = out / f"q{quarter}_review.html"
     review.unlink(missing_ok=True)  # never show the page of an earlier run
 
+    before = saved(store, pms, q.start)
+    if before and (before["stale"] or before["status"] != "passed"):
+        return Outcome("stopped", f"Run the quarter ending {q.start:%d %b %Y} again first. It has changed or "
+                                  "did not pass, so its closing shares cannot be used.", None)
+
     opening, names = out / "opening.csv", out / "register.csv"
     if not store.export_closing(pms, q.start, opening):
         return Outcome("stopped", f"No closing lots stored for {q.start:%d %b %Y}. Set up or run that quarter.", None)
@@ -360,7 +424,7 @@ def _run(store: Store, pms: int, fy: int, quarter: int, statement_pdf, appraisal
         report = run_quarter(QuarterRequest(
             opening=str(opening), statement=str(sheets["statement"]), out=str(out), fy=fy, quarter=quarter,
             rates=tuple(rates), register=str(names), actions=None if actions is None else str(actions),
-            appraisal=str(sheets["appraisal"]),
+            appraisal=str(sheets["appraisal"]), corrections=store.corrections(pms),
             separate=frozenset(int(row) for row, choice in answered.items() if choice == "separate"),
             same=frozenset(int(row) for row, choice in answered.items() if choice == "same")))
     except Stopped as e:

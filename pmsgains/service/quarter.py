@@ -6,13 +6,14 @@ import datetime as dt
 import os
 import re
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
 from pmsgains.core.engine import run_quarters
-from pmsgains.core.models import BUY, OTHER, SELL, Lot, QuarterSpec, Split, Txn
+from pmsgains.core.models import BUY, OTHER, SELL, Lot, QuarterSpec, Split, Transfer, Txn
 from pmsgains.core.quarters import fy_quarters
 from pmsgains.core.rules import cost_net, dedup, proceeds_net
+from pmsgains.core.transfer import apply
 from pmsgains.ledger.appraisal import is_cash, read_appraisal
 from pmsgains.ledger.mapper import load
 from pmsgains.ledger.register import Register, key
@@ -46,6 +47,7 @@ class QuarterRequest:
     extra: Callable[[QuarterSpec, Callable[[str], str]], list[Txn]] | None = None  # rows not in the statement
     separate: frozenset[int] = frozenset()  # repeated statement rows confirmed as separate trades
     same: frozenset[int] = frozenset()  # repeated statement rows confirmed as one trade listed twice
+    corrections: Mapping[tuple[str, dt.date], Transfer] | None = None  # transferred shares
 
 
 @dataclass(frozen=True)
@@ -214,7 +216,8 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
         if r["status"] != "ok":
             carried.add(sec)
         lots.append(Lot(sec, to_date(r["purchase_date"]), num(r["quantity"]), num(r["cost_per_unit"]),
-                        source=r.get("source") or f"{os.path.basename(a.opening)} row {i}"))
+                        source=r.get("source") or f"{os.path.basename(a.opening)} row {i}",
+                        entry_date=to_date(r.get("entry_date")), order_date=to_date(r.get("order_date"))))
 
     rates = {}
     for (sec, day), rate in load_rates(a.rates, str).items():
@@ -263,9 +266,21 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
                  f"See q{a.quarter}_review.html. Fill same_as in names_to_confirm.csv (an ID, or new), "
                  "then run security_register.py confirm.", sorted(unknown))
 
-    res = run_quarters([t for t in txns if t.security not in carried],
-                       [l for l in lots if l.security not in carried], [q], rates,
-                       splits=splits, reversal_basis=a.basis, separate=a.separate)
+    corrections = a.corrections or {}
+    bought = {(t.source, t.date) for t in trades if t.side == BUY}
+    for source, day in corrections:
+        if q.start < day <= q.end and (source, day) not in bought:
+            raise Stopped(f"STOPPED: a purchase you corrected, dated {day:%d %b %Y}, was not found in this "
+                          "statement. Remove that correction, then run again.")
+    try:
+        res = run_quarters([t for t in txns if t.security not in carried],
+                           [l for l in lots if l.security not in carried], [q], rates,
+                           splits=splits, reversal_basis=a.basis, separate=a.separate, corrections=corrections)
+        fixed = [x for l in lots if l.security not in carried for x in apply(l, corrections)]
+    except ValueError as e:
+        raise Stopped(f"STOPPED: a correction does not fit the PMS figures: {e}") from e
+    corrected = {l.security for l in fixed if l.entry_date} | {
+        t.security for t in trades if (t.source, t.date) in corrections}
     held = set(res.held) | carried
     closing = [l for l in res.closing if l.security not in carried] + [l for l in lots if l.security in carried]
     rows = res.quarters
@@ -277,7 +292,13 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
               and t.quantity and t.settlement_amount is not None and t.source_row not in a.same]
     inside = [replace(t, side=BUY, price=0.0, settlement_amount=0.0, stt=0.0)
               if t.side == OTHER and t.description.strip().lower() == "bonus" else t for t in inside]
-    bad = balance([l for l in lots if l.security not in carried], [t for t in inside if t.side != OTHER],
+    def at_your_cost(t):  # a corrected purchase costs what you entered, not what the statement shows
+        fix = corrections.get((t.source, t.date)) if t.side == BUY else None
+        if fix is None:
+            return t
+        return replace(t, settlement_amount=sum(r.quantity * r.rate for r in fix.rows), stt=0.0)
+
+    bad = balance(fixed, [at_your_cost(t) for t in inside if t.side != OTHER],
                   [s for s in splits if q.start < s.date <= q.end], res, held)
     missing = [r.security for r in rows if None in (r.notional_closing, r.notional_movement, r.reversal)]
     new = {t.security for t in txns} - {l.security for l in lots}
@@ -299,7 +320,8 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
         differ = [s for s in set(have) | set(app_qty) if abs(have.get(s, 0) - app_qty.get(s, 0)) > 0.001]
         items += [(1, names[s], f"quantity: app {have.get(s, 0):,.3f}, appraisal {app_qty.get(s, 0):,.3f}",
                    "Look for a missed trade, bonus or split") for s in differ]
-        items += [(4, names[s], f"cost: app {cost[s]:,.2f}, appraisal {app_cost[s]:,.2f}", "Open the lots if material")
+        items += [(4, names[s], f"cost: app {cost[s]:,.2f}, appraisal {app_cost[s]:,.2f}"
+                   + (" (includes your correction)" if s in corrected else ""), "Open the lots if material")
                   for s in app_cost if s not in differ and abs(cost[s] - app_cost[s]) > 1]
         checks.append(("appraisal quantity differences", len(differ)))
         checks.append(("rates to decide", len(decide)))
@@ -393,9 +415,18 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
           [[names[r.security], r.ltcg, r.stcg, r.closing_quantity, r.notional_closing, r.notional_movement,
             r.reversal] for r in rows])
     write(os.path.join(a.out, f"closing_{end}.csv"),
-          ["security", "purchase_date", "quantity", "cost_per_unit", "status", "source"],
+          ["security", "purchase_date", "quantity", "cost_per_unit", "status", "source", "entry_date",
+           "order_date"],
           [[names[l.security], l.purchase_date, l.quantity, l.unit_cost, "HELD" if l.security in held else "ok",
-            l.source] for l in closing])
+            l.source, l.entry_date, l.order_date] for l in closing])
+    # Purchases as the PMS shows them, before any correction: what the user can correct.
+    write(os.path.join(a.out, f"q{a.quarter}_purchases.csv"),
+          ["security", "entered", "quantity", "cost_per_unit", "source"],
+          [[names[l.security], l.purchase_date, l.quantity, l.unit_cost, l.source] for l in lots
+           if not l.entry_date and l.purchase_date and l.quantity and l.unit_cost is not None]
+          + [[names[t.security], t.date, t.quantity, cost_net(t) / t.quantity, t.source] for t in inside
+             if t.side == BUY and t.source_row < 100000 and t.quantity and t.stt is not None
+             and t.description.strip().lower() != "bonus"])
     write(os.path.join(a.out, f"q{a.quarter}_trail.csv"),
           ["security", "sale_date", "quantity", "sale_rate", "sale_source", "purchase_date", "cost_per_unit",
            "buy_source", "gain", "term", "reversal", "held", "total_held"],

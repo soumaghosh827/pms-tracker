@@ -197,6 +197,20 @@ class Api(SetupApi, NamesApi, SecuritiesApi):
         return flow.trace(self._store, int(pms), int(fy), int(quarter), security)
 
     @safe
+    def purchases(self, pms):
+        return flow.purchases(self._store, int(pms))
+
+    @safe
+    def save_transfer(self, pms, source, entered, rows, order_by, note):
+        flow.save_transfer(self._store, int(pms), source, entered, rows, order_by, note)
+        return {"message": "Correction saved. Run the affected quarters again."}
+
+    @safe
+    def remove_transfer(self, pms, transfer):
+        flow.remove_transfer(self._store, int(pms), int(transfer))
+        return {"message": "Correction removed. Run the affected quarters again."}
+
+    @safe
     def confirm_names(self, pms, answers):
         if not pms or not answers:
             return {"error": "Choose at least one name."}

@@ -34,7 +34,7 @@ def _split(lots: list[Lot], ratio: float, day: dt.date) -> None:
 def run_fifo(txns: list[Txn], opening: list[Lot], quarters: list[QuarterSpec],
              rates: Mapping[tuple[str, dt.date], float],
              pre_held: frozenset[str] | set[str] = frozenset(), long_months: int = 12, splits: list[Split] | None = None,
-             reversal_basis: str = "quarter", corrections: Mapping[str, Transfer] | None = None) -> EngineResult:
+             reversal_basis: str = "quarter", corrections: Mapping[tuple[str, dt.date], Transfer] | None = None) -> EngineResult:
     """reversal_basis: "quarter" reverses at the previous quarter-end rate, "year" at the 31 Mar rate."""
     if reversal_basis not in ("quarter", "year"):
         raise ValueError(f"unknown reversal basis: {reversal_basis}")

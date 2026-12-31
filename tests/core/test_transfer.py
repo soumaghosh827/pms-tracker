@@ -15,8 +15,8 @@ def pms_lot(quantity=100, day=ENTERED, unit=250.0, source="moved"):
     return Lot("X", day, quantity, unit, source=source)
 
 
-def fix(*rows, order_by="entry", source="moved"):
-    return {source: Transfer(tuple(TransferRow(*r) for r in rows), order_by)}
+def fix(*rows, order_by="entry", source="moved", entered=ENTERED):
+    return {(source, entered): Transfer(tuple(TransferRow(*r) for r in rows), order_by)}
 
 
 def run(opening, txns, corrections=None, quarter=Q1):
@@ -62,7 +62,7 @@ def test_dates_stay_on_the_lot_into_the_next_quarter():
 def test_transfer_read_as_a_buy_in_the_quarter_is_corrected_and_gets_no_reversal():
     txns = [buy("X", D(2026, 4, 10), 100, 25000, source="moved"),
             sell("X", D(2026, 4, 15), 100, 30000)]
-    line, = run([], txns, fix((BOUGHT, 100, 210.0))).realised
+    line, = run([], txns, fix((BOUGHT, 100, 210.0), entered=D(2026, 4, 10))).realised
     assert (line.gain, line.term, line.reversal) == (9000, "LTCG", None)
 
 
