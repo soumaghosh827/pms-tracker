@@ -1,88 +1,76 @@
 "use strict";
 
-// Where one security's realised gain came from: each sale, and the lots it used, oldest first.
+// Where one security's realised gain came from: each sale, then the purchases it used (oldest first),
+// then the working and sources of each purchase. Each level opens only when selected.
 async function traceScreen(box, security) {
   const reply = await pywebview.api.trace(state.pms, chosen.fy, chosen.q, security);
-  const back = el("button", { type: "button", textContent: "Back to results", onclick: () => show(resultsScreen) });
+  const back = el("button", { type: "button", textContent: `‹ ${state.name} · ${quarterTitle()} results`, onclick: () => show(resultsScreen) });
+  const title = el("h1", { textContent: security });
   if (reply.error || !reply.sales.length) {
-    box.append(back, el("h1", { textContent: security }),
+    box.append(back, title,
       el("p", { textContent: reply.error ? plain(reply.error) : "No sale to trace in a current result." }));
     return;
   }
 
   const sales = reply.sales;
-  const time = (iso) => new Date(`${iso}T00:00`).getTime();
   const sum = (lots, key) => lots.reduce((total, lot) => total + lot[key], 0);
-  const holder = el("div");
-  let timers = [];
+  const count = (n) => n.toLocaleString("en-IN", { maximumFractionDigits: 3 });
+  const word = (value) => (value < 0 ? "loss" : "gain");
+  const text = (tag, textContent, className = "") => el(tag, { textContent, className });
+  const num = (value) => text("span", value, "r");
+  const amount = (value) => text("span", money(value), `r ${tone(value)}`);
 
-  function draw(sale) {
-    timers.forEach(clearTimeout);
+  // One shape for every source: what it is, the file or sheet name, then the place inside it.
+  const source = (label, from) => {
+    const pdf = from.match(/^(?:.*[\\/])?([^\\/]+)[\\/]transactions\.xlsx page (\d+), row (\d+)$/);
+    const sheet = from.match(/^([^,\\/]+) row (\d+)$/);
+    const [name, place] = pdf ? [pdf[1], `page ${pdf[2]}, extracted row ${pdf[3]}`]
+      : sheet ? [sheet[1], `row ${sheet[2]}`] : [from, ""];
+    return el("p", { className: "source" }, text("span", `${label}:`), text("b", name), text("span", place));
+  };
+
+  const purchase = (sale, lot, sold) => {
+    const used = count(lot.quantity);
+    const rest = lot.held ? +(lot.held - lot.quantity).toFixed(3) : null;
+    const from = rest === null ? `Sold ${used} from this purchase`
+      : rest === 0 ? `Sold all ${used}`
+        : `Sold ${used} of ${count(lot.held)}. ${count(rest)} remain.`;
+    const cost = lot.quantity * lot.cost;
+    const fill = el("i");
+    fill.style.width = `${(lot.quantity / (lot.held || sold)) * 100}%`;
+    const bar = el("div", { className: "qty" }, fill);
+    bar.ariaHidden = "true"; // the same figures are written below it
+    return el("details", { className: `lot ${lot.long ? "long" : "short"}` },
+      el("summary", {},
+        el("div", {}, text("strong", `Bought ${showDay(lot.bought)}`), el("br"),
+          text("small", `${money(lot.cost)} per share, ${lot.long ? "long" : "short"}-term`, "dim")),
+        el("div", {}, bar, text("small", from)),
+        amount(lot.gain)),
+      el("div", { className: "detail" },
+        text("p", `Sale amount ${money(cost + lot.gain)} − cost ${money(cost)} = ${word(lot.gain)} ${money(Math.abs(lot.gain))}`),
+        source("Purchase found in", lot.source),
+        source("Sale found in", sale.source)));
+  };
+
+  const rows = sales.map((sale, i) => {
     const sold = +sum(sale.lots, "quantity").toFixed(3);
-    const end = time(sale.date);
-    const yearBefore = new Date(`${sale.date}T00:00`);
-    yearBefore.setFullYear(yearBefore.getFullYear() - 1);
-    const first = Math.min(yearBefore.getTime(), ...sale.lots.map((l) => time(l.bought)));
-    const start = first - (end - first) * 0.04;
-    const at = (t) => ((t - start) / (end - start)) * 100;
-
     const total = sale.lots[0].total; // not recorded for quarters run earlier
-    const left = el("i"), count = el("p");
-    const holding = el("div", { className: "holding" }, left);
-    holding.ariaHidden = "true";
-    const tally = (gone) => {
-      const still = +(total - gone).toFixed(3);
-      const share = (still / total) * 100;
-      left.style.width = `${share}%`;
-      count.textContent = gone
-        ? `${still} still held, ${still && share < 1 ? "under 1" : Math.round(share)}% of the ${+total.toFixed(3)} held before this sale`
-        : `${+total.toFixed(3)} held just before this sale`;
-    };
-    if (total) tally(0);
+    const node = el("details", { className: "sale", open: i === 0 },
+      el("summary", { className: "trace-row" },
+        text("span", showDay(sale.date)), num(count(sold)), num(money(sale.rate)), amount(sum(sale.lots, "gain"))),
+      el("div", { className: "bought" },
+        text("p", `${total ? `${count(total)} shares held before this sale, ${count(+(total - sold).toFixed(3))} after. ` : ""}Oldest purchases are used first.`, "dim"),
+        ...sale.lots.map((lot) => purchase(sale, lot, sold))));
+    node.name = "sale"; // opening one sale closes the others
+    return node;
+  });
 
-    // One lot finishes drawing before the next starts. Long lists overlap, so a replay stays short.
-    const gap = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : Math.min(900, 9000 / sale.lots.length);
-    const rows = sale.lots.map((lot, i) => {
-      const used = el("i"), line = el("i"), dot = el("b"), cut = el("s");
-      dot.style.left = line.style.left = `${at(time(lot.bought))}%`;
-      cut.style.left = `${at(yearBefore.getTime())}%`;
-      const track = el("div", { className: "track" }, cut, line, dot);
-      const bar = el("div", { className: "qty" }, used);
-      track.ariaHidden = bar.ariaHidden = "true";
-      timers.push(setTimeout(() => {
-        used.style.width = `${(lot.quantity / (lot.held || sold)) * 100}%`;
-        line.style.width = `${100 - at(time(lot.bought))}%`;
-        if (total) tally(sum(sale.lots.slice(0, i + 1), "quantity"));
-      }, 250 + i * gap));
-      return el("details", { className: `lot ${lot.long ? "long" : "short"}` },
-        el("summary", {},
-          el("div", {}, bar, el("small", { textContent: lot.held
-            ? `${+lot.quantity.toFixed(3)} of ${+lot.held.toFixed(3)} in this lot sold`
-            : `${+lot.quantity.toFixed(3)} shares from this lot` })),
-          el("div", {}, track, el("small", { className: "dim",
-            textContent: `Bought ${showDay(lot.bought)} at ${money(lot.cost)}` })),
-          el("div", { className: "gain" }, money(lot.gain), el("br"),
-            el("small", { textContent: lot.long ? "long-term" : "short-term" }))),
-        el("p", { className: "dim", textContent: `Bought: ${lot.source}. Sold: ${sale.source}.` }));
-    });
-
-    holder.replaceChildren(
-      el("h2", { textContent: `${sold} shares sold at ${money(sale.rate)} on ${showDay(sale.date)}` }),
-      el("p", { className: "dim", textContent: `The oldest shares are sold first. The dashed line is 12 months before the sale, ${showDay(
-        yearBefore.toLocaleDateString("en-CA"))}: shares bought before it are long-term. Select a row to see its source.` }),
-      ...(total ? [count, holding] : []),
-      ...rows,
-      el("p", { className: "total" }, "Gain on this sale", el("strong", { textContent: money(sum(sale.lots, "gain")) })));
-  }
-
-  const pick = el("select", { ariaLabel: "Sale" }, ...sales.map((s, i) =>
-    new Option(`${showDay(s.date)}: ${+sum(s.lots, "quantity").toFixed(3)} shares`, i)));
-  pick.onchange = () => draw(sales[pick.value]);
-  const all = sum(sales.flatMap((s) => s.lots), "gain");
-  draw(sales[0]);
-
-  box.append(back, el("h1", { textContent: security }),
-    ...(sales.length > 1 ? [el("p", {}, `${sales.length} sales this quarter, total gain ${money(all)}. Showing `, pick)] : []),
-    holder,
-    el("button", { type: "button", textContent: "Replay", onclick: () => draw(sales[pick.value || 0]) }));
+  const lots = sales.flatMap((s) => s.lots);
+  box.append(back, title,
+    text("p", "Select a sale to see which purchases it used.", "dim"),
+    el("div", { className: "trace-row heads" }, el("span"), text("span", "Sold on"), num("Shares"),
+      num("Sale price per share"), num("Gain or loss")),
+    ...rows,
+    el("div", { className: "trace-row all" }, el("span"), text("span", `${sales.length} ${sales.length > 1 ? "sales" : "sale"} this quarter`),
+      num(count(+sum(lots, "quantity").toFixed(3))), el("span"), amount(sum(lots, "gain"))));
 }

@@ -47,6 +47,12 @@ async function resultsScreen(box) {
   name.append(...(run.warnings || []).map((text) => el("p", { className: "warn", textContent: text })));
   if (missing.length) parts.push(ratesCard(missing));
   parts.push(...failed.map(check));
+  if (run.items?.length) parts.push(el("section", { className: "panel" },
+    el("h2", { textContent: "What to fix" }),
+    el("div", { className: "wide" }, el("table", {},
+      el("tr", {}, ...["Security", "What is wrong", "What to do"].map((t) => el("th", { textContent: t }))),
+      ...run.items.map((i) => el("tr", {},
+        ...[i.security, i.problem, i.action].map((t) => el("td", { textContent: t }))))))));
 
   if (passed) {
     const f = run.figures;

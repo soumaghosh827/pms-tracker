@@ -383,6 +383,8 @@ def run_quarter(a: QuarterRequest) -> QuarterReport:
     write_review(os.path.join(a.out, f"q{a.quarter}_review.html"),
                  f"{q.start + dt.timedelta(1):%d %b} to {q.end:%d %b %Y}",
                  sorted(items, key=lambda i: (i[0], str(i[1]))), figures, page_checks, evidence)
+    write(os.path.join(a.out, f"q{a.quarter}_items.csv"), ["level", "security", "problem", "action"],
+          sorted(items, key=lambda i: (i[0], str(i[1]))))
     end = f"{q.end:%d%b%y}".lower()
     write(os.path.join(a.out, f"q{a.quarter}_summary.csv"),
           ["security", "ltcg", "stcg", "closing_quantity", "notional_closing", "notional_movement", "reversal"],

@@ -125,9 +125,22 @@ summary { cursor: pointer; padding: 6px 0; }
 .split.thin { min-width: 3rem; }
 .holding { height: 16px; background: var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
 .holding i { display: block; height: 100%; background: var(--dim); transition: width .5s ease-in-out; }
-.lot { border-bottom: 1px solid var(--line); }
-.lot summary:hover { background: var(--panel); }
-.lot summary { display: grid; grid-template-columns: 11rem 1fr 9rem; gap: 16px; align-items: center; padding: 12px 0; }
+.trace-row { display: grid; grid-template-columns: 1rem 1.3fr 1fr 1.2fr 1.2fr; gap: 16px; align-items: center; padding: 12px 14px; }
+.trace-row .r, .lot .r { text-align: right; }
+.trace-row.heads { color: var(--dim); border-bottom: 1px solid var(--edge); }
+.trace-row.all { font-weight: 600; }
+.sale { border-bottom: 1px solid var(--line); }
+.sale[open] { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; margin: 8px 0; }
+.sale > summary:hover, .lot summary:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.bought { padding: 0 14px 6px 2.5rem; }
+.lot { border-top: 1px solid var(--line); }
+.lot summary { display: grid; grid-template-columns: 1rem 1.6fr 1.2fr 1fr; gap: 16px; align-items: center; padding: 10px 0; }
+.sale summary::before, .lot summary::before { content: "›"; font-size: 1.3rem; color: var(--dim); transition: transform .15s; }
+details[open] > summary::before { transform: rotate(90deg); }
+.lot .detail { padding: 0 0 8px 2rem; }
+.lot .detail p { margin: 4px 0; }
+.source { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--dim); }
+.source b { color: var(--text); font-weight: 600; }
 .lot.long { --tone: var(--long); }
 .lot.short { --tone: var(--short); }
 .qty { height: 12px; background: var(--line); border-radius: 3px; overflow: hidden; }
@@ -136,9 +149,9 @@ summary { cursor: pointer; padding: 6px 0; }
 .track i { position: absolute; top: 11px; height: 2px; width: 0; background: var(--tone); transition: width .55s ease-out; }
 .track b { position: absolute; top: 7px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--tone); }
 .track s { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--dim); }
-.gain { text-align: right; color: var(--tone); }
+.gain { text-align: right; }
 .total { display: flex; justify-content: space-between; font-size: 1.2rem; }
-@media (max-width: 600px) { .lot summary { grid-template-columns: 1fr; } .gain { text-align: left; } }
+@media (max-width: 600px) { .trace-row, .lot summary { gap: 8px; font-size: 13px; } }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }

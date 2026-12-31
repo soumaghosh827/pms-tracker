@@ -174,6 +174,11 @@ def results(store: Store, pms: int, fy: int, quarter: int) -> dict:
         with open(listed, newline="", encoding="utf-8") as f:
             missing = [{"security": r["security"], "day": r["rate_date"]} for r in csv.DictReader(f)
                        if (r["security"], r["rate_date"]) not in saved_prices]
+    if run and run["status"] == "failed":
+        found = _status_file(store, pms, end).parent / f"q{quarter}_items.csv"
+        if found.is_file():
+            with open(found, newline="", encoding="utf-8") as f:
+                run["items"] = [r for r in csv.DictReader(f) if r["level"] != "4"]  # 4 is information only
     return {"run": run, "rows": rows, "page": page, "sold": sold, "missing": missing}
 
 
